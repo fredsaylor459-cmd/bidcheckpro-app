@@ -10,7 +10,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { describe, test, beforeEach, afterEach } = require('node:test');
 const { DISCLAIMER, STATE_LICENSE_NOTE, PREFILL } = require('../lib/storm-claim/copy');
-const { isStormClaimEnabled, mockPayAllowed } = require('../lib/storm-claim/flag');
+const { isStormClaimEnabled, mockPayAllowed, stormAcceptsRealCards } = require('../lib/storm-claim/flag');
 const { normalizeClaim } = require('../lib/storm-claim/claim');
 const { buildChecklist, steepConfirmed } = require('../lib/storm-claim/checklist');
 const { buildStormReport } = require('../lib/storm-claim/report');
@@ -18,7 +18,7 @@ const { renderStormPdf } = require('../lib/storm-claim/pdf');
 const { solidPng } = require('../lib/storm-claim/png');
 const { createMemoryStormStore, setStormClaimStoreForTests, getStormClaimStore } = require('../lib/storm-claim/store');
 const { createFileStormStore } = require('../lib/storm-claim/file-store');
-const { setStormCheckoutGatewayForTests } = require('../lib/storm-claim/stripe');
+const { setStormCheckoutGatewayForTests, stormStripeAllowed } = require('../lib/storm-claim/stripe');
 const { setCaptionClientForTests, suggestCaption, cleanSuggestion } = require('../lib/storm-claim/captions');
 const {
   handleConfig,
@@ -160,6 +160,7 @@ describe('storm claim prep', { concurrency: false }, () => {
     process.env.STORM_CLAIM_ENABLED = 'true';
     process.env.NEXT_PUBLIC_BASE_URL = 'http://127.0.0.1:3000';
     delete process.env.STRIPE_SECRET_KEY;
+    delete process.env.STORM_CLAIM_LIVE_PAYMENTS;
     delete process.env.STRIPE_MOCK_HOST;
     delete process.env.STRIPE_MOCK_PORT;
     delete process.env.AI_API_KEY;
@@ -203,6 +204,8 @@ describe('storm claim prep', { concurrency: false }, () => {
     assert.match(app.slice(app.indexOf('data-section="checkout"')), /\{disclaimer\}/);
     assert.match(ready, /\{disclaimer\}/);
     assert.match(app, /Not taking real cards yet/);
+    assert.match(app, /Pay \$\{amountLabel\} with your card/);
+    assert.match(app, /We do not see your card number/);
     assert.match(app, /Save your PDF now/);
     assert.match(ready, /Save your PDF now/);
     assert.equal(app.includes('Test-mode card checkout'), false);
@@ -454,6 +457,124 @@ describe('storm claim prep', { concurrency: false }, () => {
     assert.equal(checkout.status, 503);
     assert.equal(checkout.json.code, 'stripe_test_key_required');
     assert.equal(checkout.json.error.toLowerCase().includes('live'), true);
+  });
+
+  test('live card flag, test key, and live key', async () => {
+    assert.equal(stormStripeAllowed({ STRIPE_SECRET_KEY: 'sk_test_example' }), true);
+    assert.equal(stormStripeAllowed({ STRIPE_SECRET_KEY: 'sk_live_example' }), false);
+    assert.equal(stormStripeAllowed({
+      STRIPE_SECRET_KEY: 'sk_live_example',
+      STORM_CLAIM_LIVE_PAYMENTS: 'true',
+    }), true);
+    assert.equal(stormAcceptsRealCards({
+      STRIPE_SECRET_KEY: 'sk_test_example',
+      STORM_CLAIM_LIVE_PAYMENTS: 'true',
+    }), false);
+    assert.equal(stormAcceptsRealCards({
+      STRIPE_SECRET_KEY: 'sk_live_example',
+      STORM_CLAIM_LIVE_PAYMENTS: 'true',
+    }), true);
+
+    setStormCheckoutGatewayForTests(null);
+    delete process.env.STORM_CLAIM_LIVE_PAYMENTS;
+    process.env.STRIPE_SECRET_KEY = 'sk_live_not_used';
+    const refusedOrder = await handleCreateOrder(claimBody({ address1: '1 Flag Lane' }));
+    await handleAddPhoto({
+      orderId: refusedOrder.json.orderId,
+      token: refusedOrder.json.accessToken,
+      body: photoBody(),
+    });
+    const refused = await handleCheckout({
+      orderId: refusedOrder.json.orderId,
+      token: refusedOrder.json.accessToken,
+    });
+    assert.equal(refused.status, 503);
+    assert.equal(refused.json.code, 'stripe_test_key_required');
+
+    process.env.STORM_CLAIM_LIVE_PAYMENTS = 'true';
+    process.env.STRIPE_SECRET_KEY = 'sk_test_example';
+    setStormCheckoutGatewayForTests(gateway);
+    const testConfig = await handleConfig();
+    assert.equal(testConfig.json.livePayments, false);
+    assert.equal(testConfig.json.mockPay, true);
+    const testCheckoutOrder = await handleCreateOrder(claimBody({ address1: '2 Flag Lane' }));
+    await handleAddPhoto({
+      orderId: testCheckoutOrder.json.orderId,
+      token: testCheckoutOrder.json.accessToken,
+      body: photoBody(),
+    });
+    const testCheckout = await handleCheckout({
+      orderId: testCheckoutOrder.json.orderId,
+      token: testCheckoutOrder.json.accessToken,
+    });
+    assert.equal(testCheckout.status, 200);
+    assert.match(testCheckout.json.sessionId, /^cs_test_/);
+
+    process.env.STRIPE_SECRET_KEY = 'sk_live_example';
+    const liveConfig = await handleConfig();
+    assert.equal(liveConfig.json.livePayments, true);
+    assert.equal(liveConfig.json.mockPay, false);
+    assert.equal(liveConfig.json.price.amountCents, 1900);
+
+    await store.resetForTests();
+    for (let index = 0; index < 10; index += 1) {
+      const practice = await store.createOrder({
+        orderId: `storm_practice_${index}`,
+        accessTokenHash: `hash_practice_${index}`,
+        claim: { address1: `${index} Practice Road` },
+        checkoutMode: 'test',
+      });
+      assert.equal(practice.amountCents, 1900);
+      await store.markPaid(`storm_practice_${index}`, `mock_practice_${index}`);
+    }
+    const stillLaunch = await handleCreateOrder(claimBody({ address1: '3 Flag Lane' }));
+    assert.equal(stillLaunch.json.amountCents, 1900);
+    assert.equal(stillLaunch.json.launchPrice, true);
+    await store.markPaid(stillLaunch.json.orderId, 'cs_live_still');
+    for (let index = 0; index < 9; index += 1) {
+      const liveOrder = await handleCreateOrder(claimBody({ address1: `${index + 10} Real Card Road` }));
+      assert.equal(liveOrder.json.amountCents, 1900);
+      await store.markPaid(liveOrder.json.orderId, `cs_live_real_${index}`);
+      assert.equal((await store.getOrder(liveOrder.json.orderId)).paymentMode, 'live');
+    }
+    const regular = await handleCreateOrder(claimBody({ address1: '11 Real Card Road' }));
+    assert.equal(regular.json.amountCents, 4900);
+    assert.equal(regular.json.launchPrice, false);
+
+    resetTestDoubles();
+    setStormClaimStoreForTests(store);
+    process.env.STORM_CLAIM_ENABLED = 'true';
+    process.env.STORM_CLAIM_LIVE_PAYMENTS = 'true';
+    process.env.STRIPE_SECRET_KEY = 'sk_live_example';
+    const webhookOrder = await handleCreateOrder(claimBody({ address1: '4 Flag Lane' }));
+    await store.attachSession(webhookOrder.json.orderId, 'cs_live_webhook_1');
+    const transport = createRecordingTransport();
+    setEmailTransportForTests(transport);
+    const signed = sign({
+      id: 'evt_storm_live',
+      object: 'event',
+      type: 'checkout.session.completed',
+      livemode: true,
+      data: {
+        object: {
+          id: 'cs_live_webhook_1',
+          payment_status: 'paid',
+          amount_total: webhookOrder.json.amountCents,
+          currency: 'usd',
+          livemode: true,
+          customer_details: { email: 'buyer@example.test' },
+          metadata: { product: 'storm-claim', orderId: webhookOrder.json.orderId },
+        },
+      },
+    });
+    const webhook = await handleWebhook(signed.payload, signed.header);
+    assert.equal(webhook.status, 200);
+    assert.equal(webhook.json.fulfilled, true);
+    assert.equal(webhook.json.email, 'not_sent');
+    assert.equal(transport.messages.length, 0);
+    assert.equal(JSON.stringify(webhook).includes('buyer@example.test'), false);
+    assert.equal((await store.getOrder(webhookOrder.json.orderId)).status, 'paid');
+    assert.equal((await store.getOrder(webhookOrder.json.orderId)).paymentMode, 'live');
   });
 
   test('launch price is the first ten paid orders and the browser cannot set the amount', async () => {
