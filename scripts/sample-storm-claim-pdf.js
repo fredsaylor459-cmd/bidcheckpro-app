@@ -5,7 +5,6 @@ const path = require('path');
 const { normalizeClaim } = require('../lib/storm-claim/claim');
 const { buildStormReport } = require('../lib/storm-claim/report');
 const { renderStormPdf } = require('../lib/storm-claim/pdf');
-const { solidPng } = require('../lib/storm-claim/png');
 
 async function main() {
   const normalized = normalizeClaim({
@@ -34,20 +33,20 @@ async function main() {
   }
   const photos = [
     {
-      filename: 'front-slope.png',
-      contentType: 'image/png',
+      filename: 'front-slope.jpg',
+      contentType: 'image/jpeg',
       caption: 'Missing shingles on the front slope',
       location: 'Front slope, above the porch',
       notes: 'Tabs were in the front yard the morning after the storm.',
-      bytes: solidPng(640, 360, [92, 64, 48]),
+      bytes: fs.readFileSync(path.join(__dirname, '..', 'tests/fixtures/canvas-roof.jpg')),
     },
     {
-      filename: 'hallway-ceiling.png',
-      contentType: 'image/png',
+      filename: 'hallway-ceiling.jpg',
+      contentType: 'image/jpeg',
       caption: 'Brown stain on the hallway ceiling',
       location: 'Upstairs hallway',
       notes: 'The stain was larger the next day. This is the homeowner note.',
-      bytes: solidPng(640, 360, [196, 176, 150]),
+      bytes: fs.readFileSync(path.join(__dirname, '..', 'tests/fixtures/canvas-ceiling.jpg')),
     },
   ];
   const report = buildStormReport(normalized.claim, photos, new Date('2026-11-30T15:00:00Z'));

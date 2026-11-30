@@ -26,7 +26,16 @@ psql "$FULFILLMENT_DATABASE_URL" -f db/grants.sql
 
 Create `bidcheckpro_app` first, as shown in `db/grants.sql`. The running app should use that role. Local integration tests use an administrator connection only to create a disposable database, then prove the restricted role cannot create tables.
 
-`FULFILLMENT_RETENTION_DAYS` is optional. When it is a positive integer, new consented bids get `retain_until`. When it is unset, `retain_until` stays null and `purgeExpiredBids()` deletes nothing. The owner still has to choose how long full bid text may be kept.
+`FULFILLMENT_RETENTION_DAYS` is optional. When it is a positive integer, new consented bids and new storm-claim orders get `retain_until` that many days out. When it is unset, `retain_until` stays null and a purge deletes nothing.
+
+Purge deletes rows whose `retain_until` is in the past. Bid text goes through `purgeExpiredBids()`. Storm reports, including photos, go through `purgeExpired()`. The storm form and bid checkout call both. You can also run them by hand:
+
+```bash
+export FULFILLMENT_DATABASE_URL="postgresql:///bidcheckpro_fulfillment?host=/var/run/postgresql"
+node scripts/purge-expired.js
+```
+
+The owner still has to choose how long full bid text and storm photos may be kept. Nothing runs on a clock by itself.
 
 ## What the ledger guarantees
 

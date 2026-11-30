@@ -63,3 +63,5 @@ The server price is $49, or $19 for the first 10 paid orders (`lib/storm-claim/p
 On a development computer, with the flag on and no database URL, orders are stored in a temp folder and a practice-payment button records the order without a card. Production requires `FULFILLMENT_DATABASE_URL` and refuses practice payment.
 
 Photo caption suggestions run only when `AI_API_KEY` is set. Otherwise the caption is whatever the homeowner types.
+
+`FULFILLMENT_RETENTION_DAYS`, when it is a positive integer, puts a delete-after date on new bids and storm reports. `node scripts/purge-expired.js` removes expired rows. The storm form and bid checkout run that purge too. Unset means nothing is deleted.

@@ -198,10 +198,17 @@ describe('storm claim prep', { concurrency: false }, () => {
     assert.match(page, /notFound\(\)/);
     assert.match(page, /force-dynamic/);
     assert.match(readyPage, /disclaimer=\{DISCLAIMER\}/);
-    assert.ok(app.split('{disclaimer}').length - 1 >= 2);
+    assert.ok(app.split('{disclaimer}').length - 1 >= 1);
     assert.match(app, /data-section="checkout"/);
+    assert.match(app.slice(app.indexOf('data-section="checkout"')), /\{disclaimer\}/);
     assert.match(ready, /\{disclaimer\}/);
-    assert.match(app, /Practice payment on this computer/);
+    assert.match(app, /Not taking real cards yet/);
+    assert.match(app, /Save your PDF now/);
+    assert.match(ready, /Save your PDF now/);
+    assert.equal(app.includes('Test-mode card checkout'), false);
+    assert.match(app, /Not sure how big the roof is/);
+    assert.match(app, /Not sure how steep it is/);
+    assert.match(app, /Download the report already on this browser/);
     const startFn = app.slice(app.indexOf('async function start'), app.indexOf('const licenseHit'));
     assert.equal(startFn.includes('setDraft(null)'), false);
     assert.match(startFn, /Press the button again to continue with this same price/);
@@ -251,6 +258,8 @@ describe('storm claim prep', { concurrency: false }, () => {
       'matching',
       'steep_or_high',
       'satellite_antenna',
+      'solar_detach_reset',
+      'tarp_mitigation',
     ]);
     assert.deepEqual(ids(full.relevant), [
       'drip_edge',
@@ -258,6 +267,9 @@ describe('storm claim prep', { concurrency: false }, () => {
       'ice_water',
       'underlayment',
       'flashing',
+      'kick_out_flashing',
+      'chimney_cricket',
+      'skylights',
       'pipe_boots',
       'vents',
       'ridge_cap',
@@ -266,8 +278,10 @@ describe('storm claim prep', { concurrency: false }, () => {
       'gutters_downspouts',
       'fascia_soffit',
       'decking',
+      'first_layer_tearoff',
       'additional_layers',
       'interior',
+      'florida_hurricane',
     ]);
     assert.match(full.general.find((item) => item.id === 'steep_or_high').plain, /You entered a second story or a steep pitch/);
     assert.match(full.relevant.find((item) => item.id === 'ice_water').plain, /warm state/);
@@ -319,7 +333,7 @@ describe('storm claim prep', { concurrency: false }, () => {
       squares: '',
       seenNotes: '',
     }), new Date('2026-11-30T12:00:00Z')).claim);
-    assert.deepEqual(ids(fence.relevant), []);
+    assert.deepEqual(ids(fence.relevant), ['florida_hurricane']);
     assert.equal(fence.roofWork, false);
 
     const describedHouse = {
@@ -337,14 +351,19 @@ describe('storm claim prep', { concurrency: false }, () => {
         observations,
       }), new Date('2026-11-30T12:00:00Z')).claim);
       assert.equal(only.roofWork, false, observations.join());
-      assert.deepEqual(ids(only.relevant), [], observations.join());
+      assert.deepEqual(ids(only.relevant), ['florida_hurricane'], observations.join());
       assert.equal(ids(only.general).includes('permit'), true);
     }
     const guttersOnly = buildChecklist(normalizeClaim(claimBody({
       ...describedHouse,
       observations: ['gutter_fascia'],
     }), new Date('2026-11-30T12:00:00Z')).claim);
-    assert.deepEqual(ids(guttersOnly.relevant), ['gutter_apron', 'gutters_downspouts', 'fascia_soffit']);
+    assert.deepEqual(ids(guttersOnly.relevant), [
+      'gutter_apron',
+      'gutters_downspouts',
+      'fascia_soffit',
+      'florida_hurricane',
+    ]);
     assert.equal(ids(fence.general).includes('permit'), true);
     assert.equal(steepConfirmed({ stories: '2', pitch: '' }), true);
     assert.equal(steepConfirmed({ stories: '1', pitch: '6/12' }), false);
@@ -383,7 +402,10 @@ describe('storm claim prep', { concurrency: false }, () => {
     assert.equal(pdf.bytes.subarray(0, 5).toString(), '%PDF-');
     assert.equal(pdf.footerDraws, pdf.pageCount);
     assert.ok(pdf.pageCount >= 2);
+    assert.equal(pdf.splitBlocks, 0);
+    assert.ok(pdf.contentHeights[pdf.contentHeights.length - 1] > 36);
     const text = extractPdfText(pdf.bytes);
+    assert.equal(text.includes('could not be placed'), false);
     assert.match(text, /BidCheckPro is not a public adjuster, attorney, or insurance company/);
     assert.match(text, /educational documentation you prepare and send yourself/);
     assert.match(text, /We do not file, negotiate, or contact your insurer for you/);
@@ -592,7 +614,7 @@ describe('storm claim prep', { concurrency: false }, () => {
       type: 'checkout.session.completed',
       data: {
         object: {
-          id: 'cs_test_storm_ignored',
+          id: checkout.json.sessionId,
           payment_status: 'paid',
           amount_total: 1900,
           currency: 'usd',
@@ -604,9 +626,60 @@ describe('storm claim prep', { concurrency: false }, () => {
     const signed = sign(event);
     const webhook = await handleWebhook(signed.payload, signed.header);
     assert.equal(webhook.status, 200);
-    assert.equal(webhook.json.code, 'payment_mismatch');
+    assert.equal(webhook.json.fulfilled, true);
+    assert.equal(webhook.json.email, 'not_sent');
     assert.equal(transport.messages.length, 0);
     assert.equal(JSON.stringify(webhook).includes('homeowner@example.test'), false);
+    assert.equal((await store.getOrder(cardOrder.json.orderId)).status, 'paid');
+  });
+
+  test('a canvas JPEG with a buffer offset becomes an image in the PDF', async () => {
+    const file = fs.readFileSync(path.join(root, 'tests/fixtures/canvas-roof.jpg'));
+    assert.equal(file[0], 0xff);
+    assert.ok(file.length > 8000);
+    const padded = Buffer.alloc(file.length + 128);
+    file.copy(padded, 48);
+    const view = padded.subarray(48, 48 + file.length);
+    assert.notEqual(view.byteOffset, 0);
+    const normalized = normalizeClaim(claimBody(), new Date('2026-11-30T12:00:00Z'));
+    const report = buildStormReport(normalized.claim, [{
+      filename: 'front-slope.jpg',
+      contentType: 'image/jpeg',
+      caption: 'Front slope after the storm',
+      location: 'Front of the house',
+      notes: 'Missing tabs near the eave.',
+      bytes: view,
+    }], new Date('2026-11-30T12:00:00Z'));
+    const pdf = await renderStormPdf(report);
+    const raw = Buffer.from(pdf.bytes).toString('latin1');
+    assert.equal(raw.includes('/Subtype /Image') || raw.includes('/Subtype/Image'), true);
+    assert.match(raw, /DCTDecode/);
+    assert.equal(extractPdfText(pdf.bytes).includes('could not be placed'), false);
+    assert.equal(pdf.splitBlocks, 0);
+    const { MAX_BASE64_CHARS } = require('../lib/storm-claim/handlers');
+    assert.ok(MAX_BASE64_CHARS >= 1200000);
+    const tooBig = await handleAddPhoto({
+      orderId: 'missing',
+      token: 'missing',
+      body: { filename: 'big.jpg', dataBase64: 'A'.repeat(MAX_BASE64_CHARS + 10) },
+    });
+    assert.equal(tooBig.status, 403);
+  });
+
+  test('retention deletes an expired storm report and leaves a fresh one', async () => {
+    process.env.FULFILLMENT_RETENTION_DAYS = '1';
+    let clock = new Date('2026-11-01T00:00:00Z');
+    const timed = createMemoryStormStore({ now: () => new Date(clock) });
+    setStormClaimStoreForTests(timed);
+    const first = await handleCreateOrder(claimBody({ address1: '10 Retention Road' }));
+    assert.equal(first.status, 200);
+    assert.ok((await timed.getOrder(first.json.orderId)).retainUntil);
+    clock = new Date('2026-11-04T00:00:00Z');
+    const second = await handleCreateOrder(claimBody({ address1: '20 Retention Road' }));
+    assert.equal(second.status, 200);
+    assert.equal(await timed.getOrder(first.json.orderId), null);
+    assert.equal((await timed.getOrder(second.json.orderId)).claim.address1, '20 Retention Road');
+    delete process.env.FULFILLMENT_RETENTION_DAYS;
   });
 
   test('captions stay empty without an AI key and a test double cannot smuggle banned wording', async () => {

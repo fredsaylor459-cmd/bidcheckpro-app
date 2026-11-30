@@ -19,8 +19,10 @@ const EMPTY = {
   observations: [],
   seenNotes: '',
   squares: '',
+  squaresUnknown: false,
   stories: '',
   pitch: '',
+  pitchUnknown: false,
   measurementNotes: '',
   educationConsent: false,
 };
@@ -48,9 +50,9 @@ function claimPayload(form) {
     layers: form.layers,
     observations: form.observations,
     seenNotes: form.seenNotes,
-    squares: form.squares,
+    squares: form.squaresUnknown ? '' : form.squares,
     stories: form.stories,
-    pitch: form.pitch,
+    pitch: form.pitchUnknown ? '' : form.pitch,
     measurementNotes: form.measurementNotes,
     educationConsent: form.educationConsent,
   };
@@ -116,6 +118,7 @@ export default function StormClaimApp({ disclaimer, stateLicenseNote }) {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState('');
   const [draft, setDraft] = useState(null);
+  const [savedOrderId, setSavedOrderId] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -132,6 +135,27 @@ export default function StormClaimApp({ disclaimer, stateLicenseNote }) {
         setPrice(data.price);
       } catch {
         if (!cancelled) setError('The form could not be loaded. Refresh the page and try again.');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const orderId = window.sessionStorage.getItem('bidcheckpro.stormOrderId') || '';
+    const token = window.sessionStorage.getItem('bidcheckpro.stormToken') || '';
+    if (!orderId || !token) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch(`/api/storm-claim/orders/${encodeURIComponent(orderId)}/status`, {
+          headers: { 'x-storm-claim-token': token },
+        });
+        const data = await response.json();
+        if (!cancelled && response.ok && data.paid) setSavedOrderId(orderId);
+      } catch {
+        /* The form still works if the saved report cannot be checked. */
       }
     })();
     return () => {
@@ -378,18 +402,23 @@ export default function StormClaimApp({ disclaimer, stateLicenseNote }) {
           Put your photos and notes in one PDF. You keep the file. You send it yourself.
           We do not call your insurance company.
         </p>
-
-        <div style={styles.disclaimer} data-testid="storm-disclaimer">
-          {disclaimer}
-        </div>
-        <div style={styles.license}>
-          {stateLicenseNote}
+        <details style={styles.details}>
+          <summary style={styles.summary}>Read the legal limits</summary>
+          <p>{stateLicenseNote}</p>
           {licenseHit && (
             <p style={styles.licenseHit}>
               You selected a state where that limit applies. You are still the one preparing this packet.
             </p>
           )}
-        </div>
+        </details>
+        {savedOrderId && (
+          <div style={styles.saveLoud} data-testid="storm-saved-report">
+            <p>Save your PDF now. We do not email it.</p>
+            <a href={`/storm-claim/ready?order_id=${encodeURIComponent(savedOrderId)}`} style={styles.button}>
+              Download the report already on this browser
+            </a>
+          </div>
+        )}
 
         {error && <p style={styles.error} role="alert">{error}</p>}
         {notice && <p style={styles.notice} role="status">{notice}</p>}
@@ -504,9 +533,28 @@ export default function StormClaimApp({ disclaimer, stateLicenseNote }) {
                 Optional. If you fill these in, the PDF labels them as numbers you entered.
                 They are not a contractor measure and not an adjuster measure.
               </p>
-              <label style={styles.label} htmlFor="squares">Roof area in squares, if you know it</label>
-              <input id="squares" inputMode="decimal" value={form.squares} onChange={(event) => patch({ squares: event.target.value })} style={styles.input} />
-              <p style={styles.help}>A square is 100 square feet. Leave this blank if you are not sure.</p>
+              <label style={styles.label} htmlFor="squares">About how big is the roof?</label>
+              <input
+                id="squares"
+                inputMode="decimal"
+                value={form.squaresUnknown ? '' : form.squares}
+                disabled={form.squaresUnknown}
+                onChange={(event) => patch({ squares: event.target.value, squaresUnknown: false })}
+                style={styles.input}
+              />
+              <p style={styles.help}>
+                Roofers call 100 square feet a square. A one-story house is often about 15 to 30 squares.
+                Type a number only if you know it.
+              </p>
+              <label style={styles.checkRow}>
+                <input
+                  type="checkbox"
+                  checked={form.squaresUnknown}
+                  onChange={(event) => patch({ squaresUnknown: event.target.checked, squares: '' })}
+                  style={styles.check}
+                />
+                <span>Not sure how big the roof is</span>
+              </label>
 
               <label style={styles.label} htmlFor="stories">Stories</label>
               <select id="stories" value={form.stories} onChange={(event) => patch({ stories: event.target.value })} style={styles.input}>
@@ -515,8 +563,28 @@ export default function StormClaimApp({ disclaimer, stateLicenseNote }) {
                 ))}
               </select>
 
-              <label style={styles.label} htmlFor="pitch">Pitch, if you know it</label>
-              <input id="pitch" value={form.pitch} onChange={(event) => patch({ pitch: event.target.value })} placeholder="Example: 6/12" style={styles.input} />
+              <label style={styles.label} htmlFor="pitch">How steep is the roof?</label>
+              <input
+                id="pitch"
+                value={form.pitchUnknown ? '' : form.pitch}
+                disabled={form.pitchUnknown}
+                onChange={(event) => patch({ pitch: event.target.value, pitchUnknown: false })}
+                placeholder="Example: 6/12"
+                style={styles.input}
+              />
+              <p style={styles.help}>
+                Pitch means steepness. A 4/12 roof rises 4 inches for every 12 inches across. That is a gentle slope.
+                A 7/12 roof, or steeper, is a steep roof. Leave this blank if you are not sure.
+              </p>
+              <label style={styles.checkRow}>
+                <input
+                  type="checkbox"
+                  checked={form.pitchUnknown}
+                  onChange={(event) => patch({ pitchUnknown: event.target.checked, pitch: '' })}
+                  style={styles.check}
+                />
+                <span>Not sure how steep it is</span>
+              </label>
 
               <label style={styles.label} htmlFor="measurementNotes">Other measurements you took</label>
               <textarea id="measurementNotes" value={form.measurementNotes} onChange={(event) => patch({ measurementNotes: event.target.value })} style={styles.textarea} />
@@ -564,7 +632,10 @@ export default function StormClaimApp({ disclaimer, stateLicenseNote }) {
 
             <section style={styles.card} data-section="checkout">
               <h2 style={styles.h2}>Pay and download your report</h2>
-              <div style={styles.disclaimer}>{disclaimer}</div>
+              <div style={styles.saveLoud}>
+                Save your PDF now. We do not email it. If you leave, open this page again in this same browser to download it.
+              </div>
+              <div style={styles.disclaimer} data-testid="storm-disclaimer">{disclaimer}</div>
               {price && (
                 <div>
                   <p style={styles.price}>{dollars(price.amountCents)}</p>
@@ -597,24 +668,10 @@ export default function StormClaimApp({ disclaimer, stateLicenseNote }) {
               {busy && <p style={styles.notice}>{busy}</p>}
               {config.mockPay && (
                 <button type="button" data-testid="storm-pay-mock" onClick={() => start('mock')} disabled={Boolean(busy)} style={styles.button}>
-                  {amountLabel ? `Practice payment on this computer — ${amountLabel}` : 'Practice payment on this computer'}
+                  {amountLabel ? `Get my report — ${amountLabel}` : 'Get my report'}
                 </button>
               )}
-              {config.mockPay && <p style={styles.help}>No card is charged. This button works on a development computer only.</p>}
-              <button
-                type="button"
-                data-testid="storm-pay-card"
-                onClick={() => start('card')}
-                disabled={Boolean(busy) || !config.stripeTestReady}
-                style={config.stripeTestReady ? styles.button : styles.buttonDisabled}
-              >
-                {amountLabel ? `Test-mode card checkout — ${amountLabel}` : 'Test-mode card checkout'}
-              </button>
-              <p style={styles.help}>
-                {config.stripeTestReady
-                  ? 'Card checkout uses a Stripe test key only. A live key is refused. The PDF is ready after that payment succeeds. We do not email it.'
-                  : 'Test-mode card checkout is not set up on this server. A live Stripe key is not accepted.'}
-              </p>
+              <p style={styles.notCards}>Not taking real cards yet</p>
             </section>
           </form>
         )}
@@ -633,7 +690,10 @@ const styles = {
   h2: { fontSize: 22, margin: '0 0 8px' },
   lede: { fontSize: 18, marginTop: 0 },
   disclaimer: { background: '#fff6d8', border: '2px solid #8a5a00', borderRadius: 8, padding: 14, margin: '12px 0', fontSize: 16 },
-  license: { background: '#f8ece9', border: '1px solid #b42318', borderRadius: 8, padding: 14, marginBottom: 16, fontSize: 16 },
+  details: { background: '#f6f4ee', border: '1px solid #c9c5b8', borderRadius: 8, padding: 12, marginBottom: 16 },
+  summary: { fontWeight: 700, cursor: 'pointer' },
+  saveLoud: { background: '#8a2b22', color: '#fff', borderRadius: 8, padding: 14, margin: '12px 0', fontSize: 18, fontWeight: 700 },
+  notCards: { margin: '10px 0 0', fontSize: 16, fontWeight: 700 },
   licenseHit: { margin: '10px 0 0', fontWeight: 700 },
   card: { background: '#f6f4ee', border: '1px solid #c9c5b8', borderRadius: 8, padding: 16, marginBottom: 16 },
   label: { display: 'block', fontWeight: 700, margin: '14px 0 6px' },

@@ -62,6 +62,9 @@ function ReadyBody({ disclaimer, stateLicenseNote }) {
       <div style={styles.wrap}>
         <p style={styles.kicker}>BidCheckPro</p>
         <h1 style={styles.h1}>Your storm claim report</h1>
+        <div style={styles.saveLoud}>
+          Save your PDF now. We do not email it. This download stays in this browser.
+        </div>
         <div style={styles.disclaimer} data-testid="storm-disclaimer">{disclaimer}</div>
         <p style={styles.license}>{stateLicenseNote}</p>
         <p style={styles.lede} role="status">{message}</p>
@@ -98,6 +101,7 @@ const styles = {
   kicker: { margin: 0, fontSize: 14, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#5c5a54' },
   h1: { fontSize: 32, lineHeight: 1.15, margin: '8px 0 12px' },
   lede: { fontSize: 18 },
+  saveLoud: { background: '#8a2b22', color: '#fff', borderRadius: 8, padding: 14, margin: '12px 0', fontSize: 18, fontWeight: 700 },
   disclaimer: { background: '#fff6d8', border: '2px solid #8a5a00', borderRadius: 8, padding: 14, margin: '12px 0' },
   license: { background: '#f8ece9', border: '1px solid #b42318', borderRadius: 8, padding: 14 },
   help: { color: '#3f3d38' },
