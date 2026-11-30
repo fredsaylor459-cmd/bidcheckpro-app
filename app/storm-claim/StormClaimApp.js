@@ -263,8 +263,8 @@ export default function StormClaimApp({ disclaimer, stateLicenseNote }) {
     }
     const shown = price?.amountCents;
     setBusy('Saving your form…');
+    let current = draft;
     try {
-      let current = draft;
       if (!current) {
         const response = await fetch('/api/storm-claim/orders', {
           method: 'POST',
@@ -355,8 +355,13 @@ export default function StormClaimApp({ disclaimer, stateLicenseNote }) {
       }
       window.location.href = data.url;
     } catch (err) {
-      setDraft(null);
-      setError(err.message || 'Something went wrong. Nothing was sent to an insurer.');
+      const message = err.message || 'Something went wrong. Nothing was sent to an insurer.';
+      if (current?.orderId) {
+        setDraft(current);
+        setError(`${message} Press the button again to continue with this same price.`);
+      } else {
+        setError(message);
+      }
       setBusy('');
     }
   }

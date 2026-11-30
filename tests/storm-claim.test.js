@@ -202,6 +202,9 @@ describe('storm claim prep', { concurrency: false }, () => {
     assert.match(app, /data-section="checkout"/);
     assert.match(ready, /\{disclaimer\}/);
     assert.match(app, /Practice payment on this computer/);
+    const startFn = app.slice(app.indexOf('async function start'), app.indexOf('const licenseHit'));
+    assert.equal(startFn.includes('setDraft(null)'), false);
+    assert.match(startFn, /Press the button again to continue with this same price/);
     assert.match(app, /will not file, negotiate, or contact my insurer/);
     assert.equal(app.toLowerCase().includes('maximize'), false);
     assert.equal(ready.toLowerCase().includes('maximize'), false);
@@ -318,6 +321,30 @@ describe('storm claim prep', { concurrency: false }, () => {
     }), new Date('2026-11-30T12:00:00Z')).claim);
     assert.deepEqual(ids(fence.relevant), []);
     assert.equal(fence.roofWork, false);
+
+    const describedHouse = {
+      roofType: 'asphalt',
+      roofAgeYears: 16,
+      layers: '2',
+      stories: '2',
+      pitch: '7/12',
+      squares: 28,
+      seenNotes: '',
+    };
+    for (const observations of [['fence_other'], ['siding'], ['windows']]) {
+      const only = buildChecklist(normalizeClaim(claimBody({
+        ...describedHouse,
+        observations,
+      }), new Date('2026-11-30T12:00:00Z')).claim);
+      assert.equal(only.roofWork, false, observations.join());
+      assert.deepEqual(ids(only.relevant), [], observations.join());
+      assert.equal(ids(only.general).includes('permit'), true);
+    }
+    const guttersOnly = buildChecklist(normalizeClaim(claimBody({
+      ...describedHouse,
+      observations: ['gutter_fascia'],
+    }), new Date('2026-11-30T12:00:00Z')).claim);
+    assert.deepEqual(ids(guttersOnly.relevant), ['gutter_apron', 'gutters_downspouts', 'fascia_soffit']);
     assert.equal(ids(fence.general).includes('permit'), true);
     assert.equal(steepConfirmed({ stories: '2', pitch: '' }), true);
     assert.equal(steepConfirmed({ stories: '1', pitch: '6/12' }), false);
