@@ -60,7 +60,7 @@ Recommended: `FULFILLMENT_RETENTION_DAYS`. Optional: `AI_API_KEY`, `AI_API_URL`.
 
 The server price is $49, or $19 for the first 10 paid orders (`lib/storm-claim/pricing.js`). The browser cannot set the amount. A test key works without any extra flag. A live key is used for this add-on only when `STORM_CLAIM_LIVE_PAYMENTS` is on. In that mode the $19 count includes real card charges only, not practice payments or test charges. No email is sent. The homeowner downloads the PDF and sends it themselves.
 
-Run the database migrations before that live flag. `db/migrations/005_storm_claim_payment_mode.sql` adds `checkout_mode` and `payment_mode`. New storm orders cannot be saved until those columns exist.
+Run the database migrations before that live flag. `db/migrations/005_storm_claim_payment_mode.sql` adds `checkout_mode`, `payment_mode`, and `storm_claim_launch.live_paid_count`. New storm orders cannot be saved until those columns exist. Deleting an old report does not give the $19 price back. That tally stays on `live_paid_count`.
 
 Bid checkout uses `STRIPE_SECRET_KEY` with no separate flag. A live key there charges the bid prices on the next checkout. The webhook secret is shared. `STRIPE_WEBHOOK_SECRET` must be the signing secret for the endpoint that matches the key (test secret with a test key, live secret with a live key). Signature checks stay local. They do not call Stripe.
 

@@ -803,6 +803,31 @@ describe('storm claim prep', { concurrency: false }, () => {
     delete process.env.FULFILLMENT_RETENTION_DAYS;
   });
 
+  test('deleting paid live reports does not reopen the launch price', async () => {
+    process.env.STORM_CLAIM_ENABLED = 'true';
+    process.env.STORM_CLAIM_LIVE_PAYMENTS = 'true';
+    process.env.STRIPE_SECRET_KEY = 'sk_live_example';
+    process.env.FULFILLMENT_RETENTION_DAYS = '1';
+    let clock = new Date('2026-11-01T00:00:00Z');
+    const timed = createMemoryStormStore({ now: () => new Date(clock) });
+    setStormClaimStoreForTests(timed);
+    const paidIds = [];
+    for (let index = 0; index < 10; index += 1) {
+      const created = await handleCreateOrder(claimBody({ address1: `${index} Kept Price Road` }));
+      assert.equal(created.json.amountCents, 1900);
+      paidIds.push(created.json.orderId);
+      await timed.markPaid(created.json.orderId, `cs_live_kept_${index}`);
+    }
+    clock = new Date('2026-11-04T00:00:00Z');
+    const next = await handleCreateOrder(claimBody({ address1: '99 Kept Price Road' }));
+    assert.equal(next.json.amountCents, 4900);
+    assert.equal(next.json.launchPrice, false);
+    assert.equal(await timed.getOrder(paidIds[0]), null);
+    delete process.env.FULFILLMENT_RETENTION_DAYS;
+    delete process.env.STORM_CLAIM_LIVE_PAYMENTS;
+    delete process.env.STRIPE_SECRET_KEY;
+  });
+
   test('captions stay empty without an AI key and a test double cannot smuggle banned wording', async () => {
     assert.equal((await suggestCaption({ location: 'Front slope', notes: 'Missing tabs' })).available, false);
     const hidden = await handleCaption({ location: 'Front slope', notes: 'Missing tabs' });

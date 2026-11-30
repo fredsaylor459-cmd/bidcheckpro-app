@@ -425,6 +425,27 @@ describe('local PostgreSQL fulfillment', { concurrency: false }, () => {
           [liveId]
         );
         assert.equal(mode.rows[0].payment_mode, 'live');
+        await client.query(
+          'UPDATE storm_claim_orders SET retain_until = $1',
+          [new Date(Date.now() - 60 * 1000).toISOString()]
+        );
+        const removed = await storm.purgeExpired(new Date());
+        assert.equal(removed, 12);
+        const kept = await client.query(
+          'SELECT paid_count, live_paid_count FROM storm_claim_launch WHERE id = 1'
+        );
+        assert.equal(kept.rows[0].paid_count, 11);
+        assert.equal(kept.rows[0].live_paid_count, 1);
+        const afterPurge = await storm.quote(new Date(), { liveOnly: true });
+        assert.equal(afterPurge.amountCents, 1900);
+        assert.equal(afterPurge.launchRemaining, 9);
+        const still = await storm.createOrder({
+          orderId: randomId('storm'),
+          accessTokenHash: hashAccessToken(createAccessToken()),
+          claim,
+          checkoutMode: 'live',
+        });
+        assert.equal(still.amountCents, 1900);
         const columns = await client.query(
           `SELECT column_name FROM information_schema.columns
            WHERE table_schema = 'public' AND table_name = 'storm_claim_orders'`
