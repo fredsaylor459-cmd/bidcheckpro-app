@@ -58,7 +58,11 @@ Recommended: `FULFILLMENT_RETENTION_DAYS`. Optional: `AI_API_KEY`, `AI_API_URL`.
 
 `/storm-claim` is a separate add-on for a homeowner preparing their own roof or storm claim packet. It stays hidden until `STORM_CLAIM_ENABLED` is `true`. Turning that on is a deliberate step. This branch does not enable it in production and does not deploy.
 
-The server price is $49, or $19 for the first 10 paid orders (`lib/storm-claim/pricing.js`). The browser cannot set the amount. Card checkout refuses a Stripe key that does not start with `sk_test_`. No email is sent. The homeowner downloads the PDF and sends it themselves.
+The server price is $49, or $19 for the first 10 paid orders (`lib/storm-claim/pricing.js`). The browser cannot set the amount. A test key works without any extra flag. A live key is used for this add-on only when `STORM_CLAIM_LIVE_PAYMENTS` is on. In that mode the $19 count includes real card charges only, not practice payments or test charges. No email is sent. The homeowner downloads the PDF and sends it themselves.
+
+Run the database migrations before that live flag. `db/migrations/005_storm_claim_payment_mode.sql` adds `checkout_mode` and `payment_mode`. New storm orders cannot be saved until those columns exist.
+
+Bid checkout uses `STRIPE_SECRET_KEY` with no separate flag. A live key there charges the bid prices on the next checkout. The webhook secret is shared. `STRIPE_WEBHOOK_SECRET` must be the signing secret for the endpoint that matches the key (test secret with a test key, live secret with a live key). Signature checks stay local. They do not call Stripe.
 
 On a development computer, with the flag on and no database URL, orders are stored in a temp folder and a practice-payment button records the order without a card. Production requires `FULFILLMENT_DATABASE_URL` and refuses practice payment.
 

@@ -366,7 +366,7 @@ export default function StormClaimApp({ disclaimer, stateLicenseNote }) {
         window.location.href = `/storm-claim/ready?order_id=${encodeURIComponent(current.orderId)}`;
         return;
       }
-      setBusy('Opening test-mode checkout…');
+      setBusy(config.livePayments ? 'Opening the card page…' : 'Opening test-mode checkout…');
       const response = await fetch(`/api/storm-claim/orders/${current.orderId}/checkout`, {
         method: 'POST',
         headers,
@@ -666,12 +666,20 @@ export default function StormClaimApp({ disclaimer, stateLicenseNote }) {
                 </span>
               </label>
               {busy && <p style={styles.notice}>{busy}</p>}
-              {config.mockPay && (
+              {config.livePayments ? (
+                <button type="button" data-testid="storm-pay-card" onClick={() => start('card')} disabled={Boolean(busy)} style={styles.button}>
+                  {amountLabel ? `Pay ${amountLabel} with your card` : 'Pay with your card'}
+                </button>
+              ) : config.mockPay ? (
                 <button type="button" data-testid="storm-pay-mock" onClick={() => start('mock')} disabled={Boolean(busy)} style={styles.button}>
                   {amountLabel ? `Get my report — ${amountLabel}` : 'Get my report'}
                 </button>
-              )}
-              <p style={styles.notCards}>Not taking real cards yet</p>
+              ) : null}
+              <p style={styles.notCards}>
+                {config.livePayments
+                  ? 'You pay on Stripe\'s card page. We do not see your card number.'
+                  : 'Not taking real cards yet'}
+              </p>
             </section>
           </form>
         )}
