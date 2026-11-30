@@ -47,3 +47,5 @@ Exactly once requires the provider to treat that key as idempotent and a reconci
 ## Tests
 
 `npm test` does not need PostgreSQL. `npm run test:pg` creates or reuses a local database and will fail if local PostgreSQL is down. `scripts/test-local.sh` is the local command. It refuses a non-local URL so the integration suite cannot be pointed at a hosted database by accident. `scripts/e2e-local-fulfillment.js` runs the HTTP app against a mocked Stripe API, a signed webhook, a disposable local database, and an inert email sink.
+
+Storm Claim Prep orders, when `STORM_CLAIM_ENABLED` is on, use `storm_claim_orders`, `storm_claim_photos`, and `storm_claim_launch` from `004_storm_claim.sql`. The launch counter is the paid launch orders plus unpaid reservations that have not expired. Bid prices in `lib/offers.js` are unchanged. Storm claim prices are $19 (1900) for the first 10 paid orders and $49 (4900) after that, in `lib/storm-claim/pricing.js`. The storm flow does not send email.

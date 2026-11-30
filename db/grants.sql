@@ -9,7 +9,8 @@
 GRANT USAGE ON SCHEMA public TO bidcheckpro_app;
 
 GRANT SELECT, INSERT, UPDATE, DELETE
-  ON fulfillment_bids, fulfillment_events, schema_migrations
+  ON fulfillment_bids, fulfillment_events, schema_migrations,
+     storm_claim_launch, storm_claim_orders, storm_claim_photos
   TO bidcheckpro_app;
 
 -- The application role is not granted CREATE, TRUNCATE, or references on

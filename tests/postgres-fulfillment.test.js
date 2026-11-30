@@ -355,6 +355,72 @@ describe('local PostgreSQL fulfillment', { concurrency: false }, () => {
     }
   });
 
+  test('storm claim launch price stops after ten paid orders', async () => {
+    const { createPostgresStormStore } = require('../lib/storm-claim/postgres-store');
+    const { solidPng } = require('../lib/storm-claim/png');
+    const { randomId, createAccessToken, hashAccessToken } = require('../lib/tokens');
+    const storm = createPostgresStormStore({ connectionString: databaseUrl });
+    try {
+      await storm.resetForTests();
+      const claim = { address1: '418 Palm Court', state: 'FL', stormName: 'Hurricane Isaias' };
+      for (let index = 0; index < 10; index += 1) {
+        const orderId = randomId('storm');
+        const created = await storm.createOrder({
+          orderId,
+          accessTokenHash: hashAccessToken(createAccessToken()),
+          claim,
+        });
+        assert.equal(created.amountCents, 1900);
+        assert.equal(created.launchPrice, true);
+        const marked = await storm.markPaid(orderId, `cs_test_storm_${index}`);
+        assert.equal(marked.status, 'paid');
+        const again = await storm.markPaid(orderId, `cs_test_storm_${index}`);
+        assert.equal(again.status, 'paid');
+      }
+      const eleventhId = randomId('storm');
+      const token = createAccessToken();
+      const eleventh = await storm.createOrder({
+        orderId: eleventhId,
+        accessTokenHash: hashAccessToken(token),
+        claim,
+      });
+      assert.equal(eleventh.amountCents, 4900);
+      assert.equal(eleventh.launchPrice, false);
+      const png = solidPng(2, 2, [9, 8, 7]);
+      const added = await storm.addPhoto(eleventhId, {
+        photoId: randomId('photo'),
+        filename: 'hallway.png',
+        contentType: 'image/png',
+        caption: 'Hallway stain',
+        location: 'Upstairs',
+        notes: 'After the storm',
+        bytes: png,
+      });
+      assert.equal(added.photoCount, 1);
+      const loaded = await storm.getOrder(eleventhId);
+      assert.equal(loaded.photos[0].caption, 'Hallway stain');
+      assert.equal(Buffer.compare(loaded.photos[0].bytes, png), 0);
+      assert.equal(JSON.stringify(loaded).includes(token), false);
+      const client = new Client({ connectionString: databaseUrl });
+      await client.connect();
+      try {
+        const count = await client.query('SELECT paid_count FROM storm_claim_launch WHERE id = 1');
+        assert.equal(count.rows[0].paid_count, 10);
+        const columns = await client.query(
+          `SELECT column_name FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = 'storm_claim_orders'`
+        );
+        const names = columns.rows.map((column) => column.column_name);
+        assert.equal(names.includes('email'), false);
+        assert.equal(names.includes('access_token'), false);
+      } finally {
+        await client.end();
+      }
+    } finally {
+      await storm.close();
+    }
+  });
+
   test('docs state the ledger is not exactly-once email', () => {
     const readme = fs.readFileSync(path.join(__dirname, '..', 'db', 'README.md'), 'utf8');
     assert.match(readme, /not exactly-once/);

@@ -53,3 +53,13 @@ Required before real charges:
 - `RESEND_FROM`
 
 Recommended: `FULFILLMENT_RETENTION_DAYS`. Optional: `AI_API_KEY`, `AI_API_URL`.
+
+## Storm Claim Prep
+
+`/storm-claim` is a separate add-on for a homeowner preparing their own roof or storm claim packet. It stays hidden until `STORM_CLAIM_ENABLED` is `true`. Turning that on is a deliberate step. This branch does not enable it in production and does not deploy.
+
+The server price is $49, or $19 for the first 10 paid orders (`lib/storm-claim/pricing.js`). The browser cannot set the amount. Card checkout refuses a Stripe key that does not start with `sk_test_`. No email is sent. The homeowner downloads the PDF and sends it themselves.
+
+On a development computer, with the flag on and no database URL, orders are stored in a temp folder and a practice-payment button records the order without a card. Production requires `FULFILLMENT_DATABASE_URL` and refuses practice payment.
+
+Photo caption suggestions run only when `AI_API_KEY` is set. Otherwise the caption is whatever the homeowner types.
