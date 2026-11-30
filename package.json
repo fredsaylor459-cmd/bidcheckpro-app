@@ -6,13 +6,14 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/prelaunch.test.js tests/sell-ready.test.js tests/bid-math.test.js",
+    "test": "node --test tests/prelaunch.test.js tests/sell-ready.test.js tests/bid-math.test.js tests/storm-claim.test.js",
     "test:pg": "node --test tests/postgres-fulfillment.test.js",
-    "test:ci": "node --test tests/prelaunch.test.js tests/sell-ready.test.js tests/bid-math.test.js tests/postgres-fulfillment.test.js",
+    "test:ci": "node --test tests/prelaunch.test.js tests/sell-ready.test.js tests/bid-math.test.js tests/storm-claim.test.js tests/postgres-fulfillment.test.js",
     "e2e:local": "node scripts/e2e-local-fulfillment.js"
   },
   "dependencies": {
     "next": "^14.2.5",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.23.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

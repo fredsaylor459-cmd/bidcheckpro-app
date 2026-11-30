@@ -26,7 +26,16 @@ psql "$FULFILLMENT_DATABASE_URL" -f db/grants.sql
 
 Create `bidcheckpro_app` first, as shown in `db/grants.sql`. The running app should use that role. Local integration tests use an administrator connection only to create a disposable database, then prove the restricted role cannot create tables.
 
-`FULFILLMENT_RETENTION_DAYS` is optional. When it is a positive integer, new consented bids get `retain_until`. When it is unset, `retain_until` stays null and `purgeExpiredBids()` deletes nothing. The owner still has to choose how long full bid text may be kept.
+`FULFILLMENT_RETENTION_DAYS` is optional. When it is a positive integer, new consented bids and new storm-claim orders get `retain_until` that many days out. When it is unset, `retain_until` stays null and a purge deletes nothing.
+
+Purge deletes rows whose `retain_until` is in the past. Bid text goes through `purgeExpiredBids()`. Storm reports, including photos, go through `purgeExpired()`. The storm form and bid checkout call both. You can also run them by hand:
+
+```bash
+export FULFILLMENT_DATABASE_URL="postgresql:///bidcheckpro_fulfillment?host=/var/run/postgresql"
+node scripts/purge-expired.js
+```
+
+The owner still has to choose how long full bid text and storm photos may be kept. Nothing runs on a clock by itself.
 
 ## What the ledger guarantees
 
@@ -47,3 +56,5 @@ Exactly once requires the provider to treat that key as idempotent and a reconci
 ## Tests
 
 `npm test` does not need PostgreSQL. `npm run test:pg` creates or reuses a local database and will fail if local PostgreSQL is down. `scripts/test-local.sh` is the local command. It refuses a non-local URL so the integration suite cannot be pointed at a hosted database by accident. `scripts/e2e-local-fulfillment.js` runs the HTTP app against a mocked Stripe API, a signed webhook, a disposable local database, and an inert email sink.
+
+Storm Claim Prep orders, when `STORM_CLAIM_ENABLED` is on, use `storm_claim_orders`, `storm_claim_photos`, and `storm_claim_launch` from `004_storm_claim.sql`. The launch counter is the paid launch orders plus unpaid reservations that have not expired. Bid prices in `lib/offers.js` are unchanged. Storm claim prices are $19 (1900) for the first 10 paid orders and $49 (4900) after that, in `lib/storm-claim/pricing.js`. The storm flow does not send email.
