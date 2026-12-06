@@ -253,6 +253,23 @@ describe('commonly missed items', () => {
     assertNoMisses(FRAMING_COMPLETE);
   });
 
+  test('an indented bid is still checked, and the word waterproofing counts as present', () => {
+    const indented = [
+      ' Roof replacement, 24 squares',
+      ' Architectural shingles $4,800',
+      ' Total $4,800',
+    ].join('\n');
+    assert.ok(missedIds(indented).includes('starter_strip'));
+
+    const bath = [
+      'Bathroom remodel',
+      'Tile the shower $2,000',
+      'Waterproofing $400',
+      'Total $2,400',
+    ].join('\n');
+    assert.equal(missedIds(bath).includes('waterproofing'), false);
+  });
+
   test('a labor and materials bid is not treated as a trade checklist', () => {
     const result = findMissedItems(PLAIN_BID);
     assert.deepEqual(result.trades, []);
@@ -322,6 +339,35 @@ describe('compare matching', () => {
     assert.equal(scope.length, 2);
     assert.match(scope.map((flag) => flag.line).join('\n'), /tear off existing shingles/i);
     assert.match(scope.map((flag) => flag.line).join('\n'), /install architectural shingles/i);
+  });
+
+  test('tear-off does not swallow a supply line, and an exclusion is not an inclusion', () => {
+    const torn = compareBids(
+      'Roof replacement\nArchitectural shingles $4,800\nTotal $4,800',
+      'Roof replacement\nTear off architectural shingles $1,800\nTotal $1,800',
+    );
+    const tornScope = torn.flags.filter((flag) => flag.issue === 'Scope not in the other bid');
+    assert.equal(tornScope.length, 2);
+
+    const permit = compareBids(
+      'Kitchen remodel\nIncludes building permit\nCabinets $4,000\nTotal $4,000',
+      'Kitchen remodel\nExcludes building permit\nCabinets $4,000\nTotal $4,000',
+    );
+    const permitScope = permit.flags.filter((flag) => flag.issue === 'Scope not in the other bid').map((flag) => flag.line);
+    assert.equal(permitScope.some((line) => /exclude building permit/i.test(line)), true);
+    assert.equal(permitScope.some((line) => /bid a only: building permit/i.test(line)), true);
+  });
+
+  test('a numbered scope list without prices still shows real differences', () => {
+    const result = compareBids(
+      'Roof replacement\n1. Tear off existing shingles\n2. Architectural shingles\nTotal $5,000',
+      'Roof replacement\n1. Architectural shingles\n2. Pipe boots\nTotal $5,000',
+    );
+    const scope = result.flags.filter((flag) => flag.issue === 'Scope not in the other bid').map((flag) => flag.line);
+    assert.ok(scope.some((line) => /tear off existing shingles/.test(line)));
+    assert.ok(scope.some((line) => /pipe boots/.test(line)));
+    assert.equal(scope.some((line) => /architectural shingles/.test(line)), false);
+    assert.equal(scope.some((line) => /roof replacement/.test(line)), false);
   });
 
   test('ridge cap and pipe boots stay different lines', () => {
