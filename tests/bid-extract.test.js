@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { describe, test, afterEach } = require('node:test');
 const { PDFDocument, StandardFonts } = require('pdf-lib');
 const zlib = require('zlib');
@@ -102,6 +104,45 @@ describe('bid file extract', () => {
     const splitMath = checkBidArithmetic(splitPdf);
     assert.equal(splitMath.flags.some((flag) => /7,200,000/.test(flag.note || '')), false);
     assert.equal(splitMath.statedCents, checkBidArithmetic(collapsedLines.join('\n')).statedCents);
+  });
+
+  test('a Chrome PDF is read through pdfjs, one row per line', async () => {
+    const bytes = fs.readFileSync(path.join(__dirname, 'fixtures', 'chrome-framing.pdf'));
+    assert.ok(Buffer.isBuffer(bytes));
+    assert.ok(bytes.includes('Skia/PDF'));
+    const text = await extractPdfText(bytes);
+    const rows = text.split(/\n/).map((row) => row.trim()).filter((row) => row && !/^--- page/.test(row));
+    assert.deepEqual(rows, [
+      'Framing labor 300 hours @ $80 $24,000',
+      'Materials $250',
+      'Total $24,250',
+    ]);
+    const math = checkBidArithmetic(text);
+    assert.equal(math.statedCents, 2425000);
+    assert.equal(math.checkedTwice, true);
+    assert.equal(math.flags.some((flag) => /7,200,000/.test(flag.note || '')), false);
+    const result = await extractBidFile({
+      bytes,
+      filename: 'framing.pdf',
+      mime: 'application/pdf',
+      consent: false,
+    });
+    assert.equal(result.ok, true);
+    assert.match(result.text, /Total \$24,250/);
+
+    const failed = await extractBidFile({
+      bytes,
+      filename: 'framing.pdf',
+      mime: 'application/pdf',
+      consent: false,
+      pdfReader: async () => {
+        throw new Error('pdfjs rejected the bytes');
+      },
+    });
+    assert.equal(failed.ok, false);
+    assert.equal(failed.code, 'paste_text');
+    assert.match(failed.error, /could not be read/i);
+    assert.doesNotMatch(failed.error, /no text layer/i);
   });
 
   test('a PDF past the page cap is not returned as a partial success', async () => {

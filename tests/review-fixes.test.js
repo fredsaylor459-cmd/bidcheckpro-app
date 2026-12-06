@@ -191,6 +191,8 @@ describe('review fixes', () => {
       'Due at signing 100%',
       'Entire amount due at signing',
       'Full payment up front',
+      '100 percent due up front',
+      'Pay all up front',
     ].forEach((line) => {
       const result = reviewContract(`Labor $10,000\nTotal $10,000\n${line}`);
       assert.ok(result.flags.some((flag) => flag.issue === 'Pay in full up front'), line);
@@ -254,6 +256,11 @@ describe('review fixes', () => {
       'Total $103,000',
     ].join('\n'));
     assert.equal(materialFee.checkedTwice, true);
+    const missingLabor = checkBidArithmetic('Overhead 10% of labor $1,000\nTotal $1,000');
+    const feeFlag = missingLabor.flags.find((flag) => /overhead/i.test(flag.line));
+    assert.ok(feeFlag);
+    assert.match(feeFlag.note, /No labor lines were found/);
+    assert.doesNotMatch(feeFlag.note, /quantity times price/i);
   });
 
   test('tear-out, paint, and a combined cabinet line are the same scope', () => {
@@ -274,6 +281,12 @@ describe('review fixes', () => {
       'Kitchen remodel\nCabinets $4,000\nCountertops $3,000\nCabinet install $2,000\nTotal $9,000',
     );
     assert.equal(cabinets.flags.filter((flag) => flag.issue === 'Scope not in the other bid').length, 0);
+
+    const named = compareBids(
+      'Kitchen remodel\nCabinets & countertops supply and install $9,000\nDemo kitchen $800\nTotal $9,800',
+      'Kitchen remodel\nShaker maple cabinets $4,000\nQuartz countertops $3,200\nDemo and haul off $950\nTotal $8,150',
+    );
+    assert.deepEqual(named.flags.filter((flag) => flag.issue === 'Scope not in the other bid'), []);
   });
 
   test('the sending side uses seller wording in paperwork questions', () => {
@@ -319,7 +332,10 @@ describe('review fixes', () => {
   test('a framing bid in Texas does not show only the plumbing board', () => {
     const framing = reviewContract('Room addition framing in Texas\nFraming labor $18,000\nPlumbing excluded\nTotal $18,000');
     assert.ok(framing.licenseLookup.lookups.length > 1);
-    assert.match(framing.licenseLookup.lookups[0].board, /does not license/);
+    assert.match(framing.licenseLookup.lookups[0].board, /Licensing and Regulation/);
+    assert.doesNotMatch(framing.licenseLookup.lookups[0].board, /\./);
+    assert.equal(framing.licenseLookup.lookups.filter((row) => /tdlr\.texas\.gov/.test(row.url)).length, 1);
+    assert.match(framing.licenseLookup.note, /does not license/);
     assert.ok(framing.licenseLookup.lookups.some((row) => /Plumbing Examiners/.test(row.board)));
   });
 
@@ -330,8 +346,19 @@ describe('review fixes', () => {
 
   test('the free preview does not return the paperwork rows', () => {
     const full = reviewContract('Labor $1,000\nTotal $1,000');
-    const preview = presentReview({ flags: full.flags, paperwork: full.paperwork, questions: full.questions, summary: 'Preview' }, { thorough: false });
+    const preview = presentReview({
+      flags: full.flags,
+      paperwork: full.paperwork,
+      terms: full.terms,
+      comparison: { bidACents: 100, unpricedOnA: ['haul off'], unpricedOnB: ['demo'] },
+      questions: full.questions,
+      summary: 'Preview',
+    }, { thorough: false });
     assert.equal(preview.paperwork, undefined);
+    assert.equal(preview.terms, undefined);
+    assert.equal(preview.comparison.unpricedOnA, undefined);
+    assert.equal(preview.comparison.unpricedOnB, undefined);
+    assert.equal(preview.comparison.bidACents, 100);
     assert.equal(preview.paperworkCount, 12);
     assert.equal(preview.flags.length, 3);
     assert.ok(preview.lockedCount > 0);

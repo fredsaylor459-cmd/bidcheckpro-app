@@ -598,6 +598,7 @@ describe('preview and paid review', { concurrency: false }, () => {
     assert.match(result.json.summary, /7,650|7650/);
     result.json.flags.filter((flag) => flag.kind === 'commonly_missed').forEach(assertFlagTone);
     assert.match(result.json.summary, /Free preview/);
+    assert.equal(result.json.terms, undefined);
 
     const clean = await handleReview({ bidText: ROOF_COMPLETE, side: 'receiving', consent: false });
     assert.equal(clean.status, 200);
@@ -688,6 +689,9 @@ describe('preview and paid review', { concurrency: false }, () => {
     assert.equal(result.json.preview, true);
     assert.equal(result.json.flags.length <= 3, true);
     assert.equal(result.json.paperwork, undefined);
+    assert.equal(result.json.terms, undefined);
+    assert.equal(result.json.comparison.unpricedOnA, undefined);
+    assert.equal(result.json.comparison.unpricedOnB, undefined);
     assert.ok(result.json.paperworkCount > 0);
     assert.ok(result.json.lockedCount > 0);
     assert.equal(doubles.store.bidCount(), 0);
