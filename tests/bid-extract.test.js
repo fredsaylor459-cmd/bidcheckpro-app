@@ -1,0 +1,84 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { describe, test, afterEach } = require('node:test');
+const { PDFDocument, StandardFonts } = require('pdf-lib');
+const { extractBidFile, extractPdfText, MAX_BYTES } = require('../lib/bid-extract');
+const { setVisionClientForTests } = require('../lib/model-client');
+const { handleExtract } = require('../lib/handlers');
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+async function textPdf(lines) {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const page = doc.addPage();
+  lines.forEach((line, index) => {
+    page.drawText(line, { x: 72, y: 720 - index * 18, size: 12, font });
+  });
+  return Buffer.from(await doc.save());
+}
+
+describe('bid file extract', () => {
+  afterEach(() => {
+    process.env.NODE_ENV = 'test';
+    setVisionClientForTests(null);
+    delete process.env.AI_API_KEY;
+  });
+
+  test('a text PDF is read from the text layer and is not stored', async () => {
+    const bytes = await textPdf([
+      'Framing labor, stamped plans',
+      'Total $4,800',
+    ]);
+    const text = extractPdfText(bytes);
+    assert.match(text, /page 1/);
+    assert.match(text, /stamped plans/);
+    const result = await extractBidFile({
+      bytes,
+      filename: 'plans.pdf',
+      mime: 'application/pdf',
+      consent: false,
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.stored, false);
+    assert.match(result.text, /Framing labor/);
+    const handled = await handleExtract({ bytes, filename: 'plans.pdf', mime: 'application/pdf', consent: false });
+    assert.equal(handled.status, 200);
+    assert.equal(handled.json.stored, false);
+  });
+
+  test('a photo asks for pasted text until a model is configured, then uses that reading', async () => {
+    const missing = await extractBidFile({
+      bytes: PNG,
+      filename: 'bid.png',
+      mime: 'image/png',
+      consent: true,
+    });
+    assert.equal(missing.ok, false);
+    assert.equal(missing.code, 'paste_text');
+    assert.match(missing.error, /paste the text/i);
+
+    process.env.NODE_ENV = 'test';
+    setVisionClientForTests(async () => 'Framing labor $4,800\nTotal $4,800');
+    const refused = await extractBidFile({ bytes: PNG, filename: 'bid.png', mime: 'image/png', consent: false });
+    assert.equal(refused.code, 'consent_required');
+    const read = await extractBidFile({ bytes: PNG, filename: 'bid.png', mime: 'image/png', consent: true });
+    assert.equal(read.ok, true);
+    assert.match(read.text, /Framing labor/);
+    assert.equal(read.stored, false);
+  });
+
+  test('a file over 15MB is refused', async () => {
+    const result = await extractBidFile({
+      bytes: Buffer.alloc(MAX_BYTES + 1, 0x25),
+      filename: 'big.pdf',
+      mime: 'application/pdf',
+      consent: true,
+    });
+    assert.equal(result.code, 'file_too_large');
+  });
+});

@@ -6,9 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/prelaunch.test.js tests/sell-ready.test.js tests/bid-math.test.js tests/missed-items.test.js tests/storm-claim.test.js",
+    "test": "node --test tests/prelaunch.test.js tests/sell-ready.test.js tests/bid-math.test.js tests/missed-items.test.js tests/contract-checks.test.js tests/bid-extract.test.js tests/local-prices.test.js tests/storm-claim.test.js",
     "test:pg": "node --test tests/postgres-fulfillment.test.js",
-    "test:ci": "node --test tests/prelaunch.test.js tests/sell-ready.test.js tests/bid-math.test.js tests/missed-items.test.js tests/storm-claim.test.js tests/postgres-fulfillment.test.js",
+    "test:ci": "node --test tests/prelaunch.test.js tests/sell-ready.test.js tests/bid-math.test.js tests/missed-items.test.js tests/contract-checks.test.js tests/bid-extract.test.js tests/local-prices.test.js tests/storm-claim.test.js tests/postgres-fulfillment.test.js",
     "e2e:local": "node scripts/e2e-local-fulfillment.js"
   },
   "dependencies": {

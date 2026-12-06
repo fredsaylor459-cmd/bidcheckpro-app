@@ -88,7 +88,9 @@ describe('prelaunch fulfillment gates', { concurrency: false }, () => {
     });
     assert.equal(result.status, 200);
     assert.equal(result.json.preview, true);
-    assert.equal(result.json.flags.length, 2);
+    const modelFlags = result.json.flags.filter((flag) => /^L\d$/.test(flag.line));
+    assert.deepEqual(modelFlags.map((flag) => flag.line), ['L1', 'L2']);
+    assert.equal(result.json.flags.some((flag) => flag.line === 'L3' || flag.line === 'L4'), false);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].thorough, false);
     assert.equal(calls[0].bidText, LONG_BID);

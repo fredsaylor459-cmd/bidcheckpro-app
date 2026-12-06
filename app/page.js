@@ -5,6 +5,8 @@ import { useState } from 'react';
 export default function Home() {
   const [bidText, setBidText] = useState('');
   const [secondBidText, setSecondBidText] = useState('');
+  const [trade, setTrade] = useState('');
+  const [zip, setZip] = useState('');
   const [side, setSide] = useState('sending');
   const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -23,7 +25,7 @@ export default function Home() {
       const res = await fetch('/api/review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bidText, side, consent }),
+        body: JSON.stringify({ bidText, side, consent, zip, trade }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
@@ -47,7 +49,7 @@ export default function Home() {
       const res = await fetch('/api/compare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bidText, secondBidText, side, consent }),
+        body: JSON.stringify({ bidText, secondBidText, side, consent, zip, trade }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
@@ -82,6 +84,7 @@ export default function Home() {
       });
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error || 'Checkout failed');
+      if (zip) sessionStorage.setItem('bidcheckpro.zip', zip);
       if (data.accessToken) sessionStorage.setItem('bidcheckpro.accessToken', data.accessToken);
       if (data.bidId) sessionStorage.setItem('bidcheckpro.bidId', data.bidId);
       window.location.href = data.url;
@@ -91,23 +94,64 @@ export default function Home() {
     }
   }
 
+  const framing = trade === 'framing';
+
+  async function uploadFile(file, which) {
+    if (!file) return;
+    setError('');
+    setLoading(true);
+    try {
+      const body = new FormData();
+      body.append('file', file);
+      body.append('consent', consent ? 'true' : 'false');
+      const res = await fetch('/api/extract', { method: 'POST', body });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not read that file.');
+      if (which === 'second') setSecondBidText(data.text || '');
+      else setBidText(data.text || '');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <main style={styles.main}>
       <div style={styles.wrap}>
         <h1 style={styles.h1}>BidCheckPro</h1>
         <p style={styles.lede}>
-          Paste a bid. The preview flags items a roof, kitchen, bath, or framing bid often leaves off, in plain language, plus soft numbers, high labor, vague allowances, and totals that do not match the line items.
+          Paste a bid, or upload a PDF or a photo of the bid or the plans. The preview names what is not in a roof, kitchen, bath, framing, or ground-up new-build bid, checks every number twice, and checks the contract paperwork.
           Built on 36 years of trades experience.
         </p>
 
         <div style={styles.card}>
+          <label style={styles.label}>What kind of bid is this?</label>
+          <select value={trade} onChange={(e) => setTrade(e.target.value)} style={styles.input}>
+            <option value="">Not sure. Check the whole bid.</option>
+            <option value="framing">Framing</option>
+            <option value="newbuild">New build, ground-up to turnkey</option>
+          </select>
+
           <label style={styles.label}>Which side of this bid are you on?</label>
           <select value={side} onChange={(e) => setSide(e.target.value)} style={styles.input}>
             <option value="sending">I'm sending this bid (find what I left off)</option>
             <option value="receiving">I received this bid (find padding before I sign)</option>
           </select>
 
-          <label style={styles.label}>Paste the bid</label>
+          {framing && (
+            <p style={styles.note}>Framing check. Upload the plans or the bid. The review looks for engineering, stamped plans, truss drawings, header sizing, hardware, sheathing, the permit, and the inspection.</p>
+          )}
+
+          <label style={styles.label}>{framing ? 'Upload the plans or the bid' : 'Upload a PDF or photo'}</label>
+          <input
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+            style={styles.input}
+            onChange={(e) => uploadFile(e.target.files && e.target.files[0], 'first')}
+          />
+
+          <label style={styles.label}>{framing ? 'Or paste the bid' : 'Paste the bid'}</label>
           <textarea
             value={bidText}
             onChange={(e) => setBidText(e.target.value)}
@@ -115,13 +159,31 @@ export default function Home() {
             style={styles.textarea}
           />
 
-          <label style={styles.label}>Second bid, for a comparison</label>
-          <textarea
-            value={secondBidText}
-            onChange={(e) => setSecondBidText(e.target.value)}
-            placeholder="Labor $1,000&#10;Materials $800&#10;Electrical $360&#10;Total $2,160"
-            style={styles.textarea}
+          <label style={styles.label}>Job ZIP, optional</label>
+          <input
+            value={zip}
+            onChange={(e) => setZip(e.target.value)}
+            placeholder="75201"
+            style={styles.input}
           />
+
+          {!framing && (
+            <>
+              <label style={styles.label}>Second bid, for a comparison</label>
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+                style={styles.input}
+                onChange={(e) => uploadFile(e.target.files && e.target.files[0], 'second')}
+              />
+              <textarea
+                value={secondBidText}
+                onChange={(e) => setSecondBidText(e.target.value)}
+                placeholder="Labor $1,000&#10;Materials $800&#10;Electrical $360&#10;Total $2,160"
+                style={styles.textarea}
+              />
+            </>
+          )}
 
           <label style={styles.consent}>
             <input
@@ -136,9 +198,11 @@ export default function Home() {
             <button type="button" onClick={runPreview} disabled={loading} style={styles.btn}>
               {loading ? 'Reviewing…' : 'Free preview'}
             </button>
-            <button type="button" onClick={runCompare} disabled={loading} style={styles.btn}>
-              Compare these two bids
-            </button>
+            {!framing && (
+              <button type="button" onClick={runCompare} disabled={loading} style={styles.btn}>
+                Compare these two bids
+              </button>
+            )}
           </div>
           <p style={styles.note}>
             Without consent, the preview stays on this server and is not sent to a model. Checkout prices are fixed on the server at $79, $149, and $359.
@@ -155,8 +219,19 @@ export default function Home() {
               <p style={styles.note}>
                 Bid A {formatCents(result.comparison.bidACents)} · Bid B {formatCents(result.comparison.bidBCents)}
                 {result.comparison.differenceCents != null ? ` · difference ${formatCents(result.comparison.differenceCents)}` : ''}
+                {result.comparison.adjustedACents != null ? ` · apples-to-apples A ${formatCents(result.comparison.adjustedACents)}` : ''}
+                {result.comparison.adjustedBCents != null ? ` · apples-to-apples B ${formatCents(result.comparison.adjustedBCents)}` : ''}
               </p>
             )}
+            {result.terms && result.terms.bidA && <TermsTable terms={result.terms} />}
+            {Array.isArray(result.paperwork) && <Paperwork rows={result.paperwork} />}
+            {result.licenseLookup && result.licenseLookup.url && (
+              <p style={styles.note}>
+                {result.licenseLookup.note}{' '}
+                <a href={result.licenseLookup.url}>{result.licenseLookup.board}</a>
+              </p>
+            )}
+            {result.localPrices && <p style={styles.note}>{result.localPrices.note}</p>}
             <FlagList flags={result.flags || []} />
             {result.questions && (
               <div>
@@ -194,10 +269,49 @@ export default function Home() {
 }
 
 function FlagLine({ flag }) {
+  const direct = String(flag.issue || '').startsWith('Not in this bid');
+  const tone = flag.issue === 'Checked twice' ? styles.ok : flag.severity === 'high' ? styles.flag : styles.check;
   return (
-    <div style={flag.severity === 'high' ? styles.flag : styles.check}>
-      <strong>{flag.line}</strong> — {flag.issue}{flag.severity === 'high' ? ' (high)' : ''}
+    <div style={tone}>
+      <strong>{direct ? flag.issue : flag.line}</strong>
+      {!direct && ` — ${flag.issue}`}
+      {flag.severity === 'high' ? ' (high)' : ''}
       <div style={styles.noteText}>{flag.note}</div>
+      {flag.where && <div style={styles.noteText}>{flag.where}</div>}
+    </div>
+  );
+}
+
+function Paperwork({ rows }) {
+  return (
+    <div>
+      <h3>Contract paperwork</h3>
+      {rows.map((row) => (
+        <div key={row.id} style={styles.noteText}>
+          <strong>{row.name}</strong> — {row.status}. {row.question}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TermsTable({ terms }) {
+  const rows = [
+    ['Deposit', 'deposit'],
+    ['Warranty', 'warranty'],
+    ['Timeline', 'timeline'],
+    ['Exclusions', 'exclusions'],
+  ];
+  return (
+    <div>
+      <h3>Terms side by side</h3>
+      {rows.map(([label, key]) => (
+        <p key={key} style={styles.noteText}>
+          <strong>{label}.</strong> Bid A ({terms.bidA[key].status}): {terms.bidA[key].text}
+          {' · '}
+          Bid B ({terms.bidB[key].status}): {terms.bidB[key].text}
+        </p>
+      ))}
     </div>
   );
 }
@@ -209,7 +323,7 @@ function FlagList({ flags }) {
   return (
     <div>
       {other.map((flag, index) => <FlagLine key={`other-${index}`} flag={flag} />)}
-      {grouped && <h3 style={{ margin: '16px 0 4px' }}>Check whether these are written in the bid</h3>}
+      {grouped && <h3 style={{ margin: '16px 0 4px' }}>Not in this bid</h3>}
       {checks.map((flag, index) => <FlagLine key={`check-${index}`} flag={flag} />)}
     </div>
   );
@@ -237,6 +351,7 @@ const styles = {
   result: { background: '#f6f4ee', border: '1px solid #c9c5b8', borderRadius: 8, padding: 20, marginTop: 16 },
   flag: { background: '#f8ece9', borderLeft: '3px solid #b42318', padding: '10px 12px', margin: '8px 0' },
   check: { background: '#f8f1e4', borderLeft: '3px solid #8a5a12', padding: '10px 12px', margin: '8px 0' },
+  ok: { background: '#e7f2ea', borderLeft: '3px solid #1f7a3a', padding: '10px 12px', margin: '8px 0' },
   noteText: { fontSize: 14, marginTop: 4 },
   note: { color: '#5c5a54', fontSize: 14 },
   pricing: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 },

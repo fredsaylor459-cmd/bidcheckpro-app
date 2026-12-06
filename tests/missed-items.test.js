@@ -101,6 +101,10 @@ const FRAMING_COMPLETE = [
   'Wall and roof sheathing, OSB                 $1,450',
   'Hold-downs, anchor bolts, and hurricane ties  $640',
   'Structural engineering, stamped plans         $900',
+  'Truss layout drawings included',
+  'LVL header sizing included',
+  'Shear wall engineering included',
+  'Plan revisions included',
   'Permit                                        $280',
   'Framing inspection included',
   'Total                                         $11,870',
@@ -119,10 +123,11 @@ function assertNoMisses(text) {
 }
 
 function assertFlagTone(flag) {
-  assert.equal(flag.issue, 'Check whether this is included');
+  assert.match(flag.issue, /^Not in this bid: /);
   assert.equal(flag.kind, 'commonly_missed');
-  assert.match(flag.note, /Check whether this is included/);
-  assert.doesNotMatch(flag.note, /you forgot|you left|scam|rip-?off|dishonest/i);
+  assert.match(flag.note, /Ask the builder to add it or confirm it is covered elsewhere|Add it to the bid, or note that it is covered elsewhere/);
+  assert.equal(flag.where, 'Not on any line of this bid.');
+  assert.doesNotMatch(flag.note, /you forgot|you left|scam|rip-?off|dishonest|may have left/i);
   assert.ok(flag.note.length > 40);
 }
 
@@ -305,10 +310,122 @@ describe('commonly missed items', () => {
     assert.equal(missedIds(rated).includes('decking'), false);
   });
 
+  test('square feet in a kitchen are not roofing squares', () => {
+    const text = [
+      'Kitchen remodel',
+      'Cabinets $4,000',
+      'Backsplash 45 sq ft $600',
+      'Tile 45 sq. ft. $200',
+      'Flooring 120 square feet $900',
+      'Total $5,700',
+    ].join('\n');
+    const result = findMissedItems(text);
+    assert.equal(result.trades.some((trade) => trade.id === 'roofing'), false);
+    assert.equal(result.trades.some((trade) => trade.id === 'kitchen'), true);
+    assert.equal(missedIds(text).includes('starter_strip'), false);
+  });
+
   test('a labor and materials bid is not treated as a trade checklist', () => {
     const result = findMissedItems(PLAIN_BID);
     assert.deepEqual(result.trades, []);
     assert.deepEqual(result.flags, []);
+  });
+
+  test('a ground-up new build is one checklist, and the gaps are named directly', () => {
+    const shared = [
+      'New build, ground-up to turnkey',
+      'PE stamped plans and engineering fee',
+      'Truss layout drawings',
+      'LVL header calcs',
+      'Shear wall engineering',
+      'Plan revisions included',
+      'Lot survey and staking',
+      '811 utility locates',
+      'Clearing and grading',
+      'Silt fence',
+      'Temporary power pole',
+      'Porta john',
+      'Gravel construction entrance',
+      'Footing excavation',
+      'Under-slab plumbing rough-in',
+      'Vapor barrier under the slab',
+      'Rebar and welded wire mesh',
+      'Monolithic slab pour and finish',
+      'Foundation survey',
+      'Framing lumber package',
+      'Roof trusses',
+      'Wall sheathing',
+      'Housewrap',
+      'Windows and exterior doors',
+      'Framing labor',
+      'Anchor bolts and hurricane ties',
+      'Roof deck, OSB',
+      'Architectural shingles',
+      'Starter course along the eaves',
+      'Hip and ridge cap',
+      'Lead pipe jacks',
+      'Drip edge',
+      'Ice and water shield',
+      'Synthetic underlayment',
+      'Step flashing and counterflashing',
+      'Ridge vent',
+      'Magnet sweep of nails',
+      'Plumbing top-out',
+      'Electrical rough-in',
+      'HVAC rough',
+      'Low voltage pre-wire',
+      'Batt insulation',
+      'Drywall hang, tape, and finish',
+      'Hardie siding',
+      'Soffit and fascia',
+      'Gutters',
+      'Exterior paint',
+      'Interior doors and trim',
+      'Cabinets',
+      'Quartz countertops',
+      'Floor tile',
+      'LVP flooring',
+      'Interior paint',
+      'Plumbing fixtures',
+      'Electrical fixtures and devices',
+      'HVAC equipment and trim-out',
+      'Appliances',
+      'Mirrors and shower glass',
+      'Door hardware',
+      'Final grade',
+      'Landscaping and sod',
+      'Concrete flatwork for the walks and patio',
+      'Punch list',
+      'One year warranty',
+    ];
+    const covered = [
+      'Building permit and fees',
+      'Underground plumbing inspection',
+      'Footing and pre-pour inspection',
+      'Framing inspection',
+      'Rough-in inspections for plumbing, electrical, and mechanical',
+      'Insulation inspection',
+      'Final building inspection',
+      'Roll-off and haul-off',
+      'Termite pre-treat',
+      'C.O. included',
+      'Rough and final cleaning',
+    ];
+    const complete = findMissedItems([...shared, ...covered].join('\n'));
+    assert.deepEqual(complete.trades.map((trade) => trade.id), ['newbuild']);
+    assert.deepEqual(complete.flags.map((flag) => flag.id), []);
+
+    const incomplete = findMissedItems(shared.join('\n'));
+    assert.deepEqual(incomplete.flags.map((flag) => flag.id).sort(), [
+      'certificate_of_occupancy',
+      'dumpster',
+      'final_clean',
+      'inspections',
+      'permit',
+      'termite',
+    ]);
+    incomplete.flags.forEach(assertFlagTone);
+    assert.match(incomplete.flags.find((flag) => flag.id === 'permit').issue, /Not in this bid: Building permit and fees/);
   });
 
   test('the sending side still asks them to check, without accusing', () => {
@@ -474,7 +591,7 @@ describe('preview and paid review', { concurrency: false }, () => {
     assert.equal(clean.status, 200);
     assert.equal(clean.json.preview, true);
     assert.deepEqual(clean.json.flags.filter((flag) => flag.kind === 'commonly_missed'), []);
-    assert.equal(clean.json.flags.some((flag) => flag.issue === 'Check whether this is included'), false);
+    assert.equal(clean.json.flags.some((flag) => flag.issue === 'Not in this bid: Starter strip'), false);
     assert.match(clean.json.summary, /written in the bid/);
     assert.equal(doubles.store.bidCount(), 0);
   });
