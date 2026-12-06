@@ -80,7 +80,7 @@ export default function Home() {
       const res = await fetch('/api/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tier, bidText, secondBidText, side, consent }),
+        body: JSON.stringify({ tier, bidText, secondBidText, side, consent, zip, trade }),
       });
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error || 'Checkout failed');

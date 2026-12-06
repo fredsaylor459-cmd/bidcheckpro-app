@@ -57,6 +57,9 @@ describe('contract paperwork and payment flags', () => {
     assert.match(texas.note, /27\.02|Chapter 707/);
     assert.match(texas.note, /Not legal advice/);
     assert.match(texas.where, /deductible/i);
+
+    const refused = reviewContract('Roof replacement in Texas\nWe will not waive your deductible\nTotal $5,000');
+    assert.equal(refused.flags.some((item) => item.issue === 'Deductible offer'), false);
   });
 
   test('paperwork is marked in, not in, or vague, and a vague material line is named', () => {

@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { describe, test, afterEach } = require('node:test');
 const { PDFDocument, StandardFonts } = require('pdf-lib');
+const zlib = require('zlib');
 const { extractBidFile, extractPdfText, MAX_BYTES } = require('../lib/bid-extract');
 const { setVisionClientForTests } = require('../lib/model-client');
 const { handleExtract } = require('../lib/handlers');
@@ -70,6 +71,17 @@ describe('bid file extract', () => {
     assert.equal(read.ok, true);
     assert.match(read.text, /Framing labor/);
     assert.equal(read.stored, false);
+  });
+
+  test('a compressed PDF stream that expands too far is skipped', () => {
+    const inflated = Buffer.alloc(2 * 1024 * 1024, 0x41);
+    const compressed = zlib.deflateSync(inflated);
+    const pdf = Buffer.concat([
+      Buffer.from('%PDF-1.4\n<< /Filter /FlateDecode >>\nstream\n'),
+      compressed,
+      Buffer.from('\nendstream\n'),
+    ]);
+    assert.equal(extractPdfText(pdf), '');
   });
 
   test('a file over 15MB is refused', async () => {

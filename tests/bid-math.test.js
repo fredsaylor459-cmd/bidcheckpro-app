@@ -140,4 +140,38 @@ describe('bid arithmetic', () => {
     assert.match(note, /No dollar amount was added/);
     assert.doesNotMatch(note, /950/);
   });
+
+  test('a deposit on one bid is not added as missing work', () => {
+    const result = compareBids(
+      'Labor $1,000\nTotal $1,000\nDeposit at signing $500',
+      'Labor $1,000\nTotal $1,000',
+    );
+    assert.equal(result.comparison.addedToB.length, 0);
+    assert.equal(result.comparison.adjustedBCents, 100000);
+    assert.equal(result.comparison.adjustedACents, 100000);
+  });
+
+  test('a percent-only schedule is checked against the total', () => {
+    const uneven = [
+      'Labor $1,000',
+      'Total $1,000',
+      'Payment schedule',
+      'Deposit 60%',
+      'Final payment 50%',
+    ].join('\n');
+    const bad = checkBidArithmetic(uneven);
+    assert.equal(bad.checkedTwice, false);
+    assert.ok(bad.flags.some((flag) => flag.issue === 'Payment schedule does not match the total'));
+
+    const even = [
+      'Labor $1,000',
+      'Total $1,000',
+      'Payment schedule',
+      'Deposit 40%',
+      'Final payment 60%',
+    ].join('\n');
+    const good = checkBidArithmetic(even);
+    assert.equal(good.checkedTwice, true);
+    assert.match(good.flags.find((flag) => flag.issue === 'Checked twice').note, /payment schedule/i);
+  });
 });

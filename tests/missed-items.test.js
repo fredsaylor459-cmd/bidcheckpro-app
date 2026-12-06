@@ -426,6 +426,17 @@ describe('commonly missed items', () => {
     ]);
     incomplete.flags.forEach(assertFlagTone);
     assert.match(incomplete.flags.find((flag) => flag.id === 'permit').issue, /Not in this bid: Building permit and fees/);
+
+    const addition = [
+      'Room addition framing',
+      'Foundation and slab',
+      'Framing lumber package',
+      'Roof trusses',
+      'Total $8,600',
+    ].join('\n');
+    const additionReview = findMissedItems(addition);
+    assert.equal(additionReview.trades.some((trade) => trade.id === 'newbuild'), false);
+    assert.equal(additionReview.trades.some((trade) => trade.id === 'framing'), true);
   });
 
   test('the sending side still asks them to check, without accusing', () => {
@@ -633,6 +644,30 @@ describe('preview and paid review', { concurrency: false }, () => {
     assert.ok(result.json.flags.some((flag) => flag.line === 'Model flag'));
     assert.ok(result.json.flags.some((flag) => flag.line === 'Starter strip'));
     assert.ok(result.json.flags.filter((flag) => flag.kind === 'commonly_missed').length > 2);
+  });
+
+  test('checkout keeps the chosen trade and ZIP for the paid review', async () => {
+    const created = await handleCheckout({
+      tier: 'single',
+      bidText: 'Studs and plates $4,800\nTotal $4,800',
+      side: 'receiving',
+      consent: true,
+      trade: 'framing',
+      zip: '75201',
+    });
+    assert.equal(created.status, 200);
+    const stored = await doubles.store.getBid(created.json.bidId);
+    assert.equal(stored.trade, 'framing');
+    assert.equal(stored.jobZip, '75201');
+    doubles.gateway.markPaid(stored.sessionId);
+    const review = await handleReview({
+      accessToken: created.json.accessToken,
+      sessionId: stored.sessionId,
+    });
+    assert.equal(review.status, 200);
+    assert.match(review.json.summary, /framing/i);
+    assert.equal(review.json.localPrices.zip, '75201');
+    assert.ok(review.json.flags.some((flag) => flag.id === 'engineering'));
   });
 
   test('compare preview does not store either bid', async () => {
