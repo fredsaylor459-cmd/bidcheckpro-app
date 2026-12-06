@@ -6,7 +6,8 @@ const { checkBidArithmetic, compareBids } = require('../lib/bid-math');
 const { findMissedItems } = require('../lib/missed-items');
 const { reviewContract } = require('../lib/contract-checks');
 const { readableText } = require('../lib/bid-extract');
-const { presentReview } = require('../lib/report');
+const { presentReview, dedupeFlags } = require('../lib/report');
+const { ruleBasedReview } = require('../lib/review-rules');
 const {
   NEW_BUILD_HOMEOWNER,
   FRAMING_SUB,
@@ -39,11 +40,11 @@ describe('review fixes', () => {
   test('unit rates, alternates, and phase subtotals are not added into the job total', () => {
     const text = [
       'Labor $1,000',
+      'Phase 1 subtotal $1,000',
       'Materials $800',
       '$90/sheet extra',
       '$8/sf',
       'Optional beam $500',
-      'Phase 1 subtotal $1,000',
       'Total $1,800',
     ].join('\n');
     const result = checkBidArithmetic(text);
@@ -174,5 +175,143 @@ describe('review fixes', () => {
     ].join('\n'));
     const vague = result.flags.filter((flag) => flag.issue === 'Vague material').map((flag) => flag.line);
     assert.deepEqual(vague, ['Standard cabinets $6,400']);
+    const skipped = reviewContract([
+      "Kitchen remodel - Dave's Cabinets & Remodeling",
+      'Electrical, 4 new outlets',
+      'Sink and faucet hookup',
+      'Tile backsplash $1,100',
+      'Total $1,100',
+    ].join('\n'));
+    assert.equal(skipped.flags.some((flag) => flag.issue === 'Vague material'), false);
+  });
+
+  test('pay in full wording is flagged even without the words pay in full', () => {
+    [
+      '100% due at signing',
+      'Due at signing 100%',
+      'Entire amount due at signing',
+      'Full payment up front',
+    ].forEach((line) => {
+      const result = reviewContract(`Labor $10,000\nTotal $10,000\n${line}`);
+      assert.ok(result.flags.some((flag) => flag.issue === 'Pay in full up front'), line);
+    });
+  });
+
+  test('each phase subtotal is checked against that phase', () => {
+    const good = checkBidArithmetic([
+      'Framing $10,000',
+      'Phase 1 subtotal $10,000',
+      'Electrical $8,000',
+      'Phase 2 subtotal $8,000',
+      'Total $18,000',
+    ].join('\n'));
+    assert.equal(good.flags.some((flag) => flag.severity === 'high'), false);
+    assert.equal(good.checkedTwice, true);
+
+    const bad = checkBidArithmetic([
+      'Framing $10,000',
+      'Phase 1 subtotal $10,000',
+      'Electrical $8,000',
+      'Drywall $2,000',
+      'Phase 2 subtotal $8,000',
+      'Total $20,000',
+    ].join('\n'));
+    const flag = bad.flags.find((item) => item.issue === 'Subtotal does not match line items');
+    assert.match(flag.line, /Phase 2/);
+    assert.match(flag.note, /\$10,000/);
+    assert.match(flag.note, /\$8,000/);
+  });
+
+  test('a percent fee and an each-rate are checked', () => {
+    const fee = checkBidArithmetic([
+      'Labor $80,000',
+      'Materials $20,000',
+      'Builder fee 15% $15,000',
+      'Total $115,000',
+    ].join('\n'));
+    assert.equal(fee.checkedTwice, true);
+    const wrong = checkBidArithmetic([
+      'Labor $80,000',
+      'Materials $20,000',
+      'Builder fee 15% $20,000',
+      'Total $120,000',
+    ].join('\n'));
+    assert.ok(wrong.flags.some((flag) => flag.issue === 'Percent fee does not match'));
+    const each = checkBidArithmetic('24 windows @ $350 each $8,400\nTotal $8,400');
+    assert.equal(each.checkedTwice, true);
+  });
+
+  test('tear-out, paint, and a combined cabinet line are the same scope', () => {
+    const tear = compareBids(
+      'Roof replacement\nTear out $1,800\nTotal $1,800',
+      'Roof replacement\nDemo $1,600\nTotal $1,600',
+    );
+    assert.equal(tear.flags.filter((flag) => flag.issue === 'Scope not in the other bid').length, 0);
+
+    const paint = compareBids(
+      'Interior\nPaint $2,400\nTotal $2,400',
+      'Interior\nPainting (walls and ceiling) $2,200\nTotal $2,200',
+    );
+    assert.equal(paint.flags.filter((flag) => flag.issue === 'Scope not in the other bid').length, 0);
+
+    const cabinets = compareBids(
+      'Kitchen remodel\nCabinets & countertops supply and install $9,000\nTotal $9,000',
+      'Kitchen remodel\nCabinets $4,000\nCountertops $3,000\nCabinet install $2,000\nTotal $9,000',
+    );
+    assert.equal(cabinets.flags.filter((flag) => flag.issue === 'Scope not in the other bid').length, 0);
+  });
+
+  test('the sending side uses seller wording in paperwork questions', () => {
+    const sending = reviewContract('Labor $1,000\nTotal $1,000', { side: 'sending' });
+    assert.ok(sending.questions.length > 3);
+    sending.questions.forEach((question) => {
+      assert.doesNotMatch(question, /\bAsk\b/);
+      assert.doesNotMatch(question, /^(What|Can you|Will you|How many|Who|Is )\b/);
+    });
+    sending.flags.forEach((flag) => {
+      assert.doesNotMatch(flag.note, /Ask the builder/);
+      assert.doesNotMatch(flag.note, /\bAsk\b/);
+    });
+    const rules = ruleBasedReview('Labor $1,000\nTotal $1,000', 'sending', true);
+    rules.questions.forEach((question) => {
+      assert.doesNotMatch(question, /\bAsk\b/);
+    });
+  });
+
+  test('a dollar allowance is not an open item and is not also vague material', () => {
+    const rules = ruleBasedReview('Cabinet allowance $5,000\nTotal $5,000', 'receiving', true);
+    assert.equal(rules.flags.some((flag) => flag.issue === 'Open or vague'), false);
+    const contract = reviewContract('Cabinet allowance $5,000\nTotal $5,000');
+    const onLine = contract.flags.filter((flag) => /Cabinet allowance/.test(flag.line));
+    assert.equal(onLine.some((flag) => flag.issue === 'Vague material' || flag.issue === 'Allowance with no amount' || flag.issue === 'Open or vague'), false);
+  });
+
+  test('new-build warranty and cleanup flags are merged', () => {
+    const missed = findMissedItems(NEW_BUILD_HOMEOWNER);
+    const contract = reviewContract(NEW_BUILD_HOMEOWNER);
+    const merged = dedupeFlags([...missed.flags, ...contract.flags]);
+    assert.equal(merged.filter((flag) => /warrant/i.test(`${flag.id || ''} ${flag.line} ${flag.issue}`)).length, 1);
+    assert.equal(merged.filter((flag) => /\bclean/i.test(`${flag.id || ''} ${flag.line} ${flag.issue}`)).length, 1);
+  });
+
+  test('a framing bid in Texas does not show only the plumbing board', () => {
+    const framing = reviewContract('Room addition framing in Texas\nFraming labor $18,000\nPlumbing excluded\nTotal $18,000');
+    assert.ok(framing.licenseLookup.lookups.length > 1);
+    assert.match(framing.licenseLookup.lookups[0].board, /does not license/);
+    assert.ok(framing.licenseLookup.lookups.some((row) => /Plumbing Examiners/.test(row.board)));
+  });
+
+  test('a timeline written on one line is not repeated', () => {
+    const terms = reviewContract('Start June 3 and finish in 3 weeks\nTotal $1').terms;
+    assert.equal((terms.timeline.text.match(/Start June 3/g) || []).length, 1);
+  });
+
+  test('the free preview does not return the paperwork rows', () => {
+    const full = reviewContract('Labor $1,000\nTotal $1,000');
+    const preview = presentReview({ flags: full.flags, paperwork: full.paperwork, questions: full.questions, summary: 'Preview' }, { thorough: false });
+    assert.equal(preview.paperwork, undefined);
+    assert.equal(preview.paperworkCount, 12);
+    assert.equal(preview.flags.length, 3);
+    assert.ok(preview.lockedCount > 0);
   });
 });

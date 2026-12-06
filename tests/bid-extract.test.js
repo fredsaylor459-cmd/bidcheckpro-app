@@ -5,6 +5,7 @@ const { describe, test, afterEach } = require('node:test');
 const { PDFDocument, StandardFonts } = require('pdf-lib');
 const zlib = require('zlib');
 const { extractBidFile, extractPdfText, MAX_BYTES } = require('../lib/bid-extract');
+const { checkBidArithmetic } = require('../lib/bid-math');
 const { setVisionClientForTests } = require('../lib/model-client');
 const { handleExtract } = require('../lib/handlers');
 
@@ -71,6 +72,36 @@ describe('bid file extract', () => {
     assert.equal(read.ok, true);
     assert.match(read.text, /Framing labor/);
     assert.equal(read.stored, false);
+  });
+
+  test('a multi-line framing PDF keeps each row, so the total is not read as one line', async () => {
+    const lines = [
+      'Framing labor 300 hours @ $80 $24,000',
+      'Materials $250',
+      'Total $24,250',
+    ];
+    const pasted = checkBidArithmetic(lines.join('\n'));
+    const bytes = await textPdf(lines);
+    const text = await extractPdfText(bytes);
+    const rows = text.split(/\n/).map((row) => row.trim()).filter((row) => row && !/^--- page/.test(row));
+    assert.equal(rows.length, 3);
+    rows.forEach((row, index) => assert.equal(row, lines[index]));
+    const math = checkBidArithmetic(text);
+    assert.equal(math.checkedTwice, pasted.checkedTwice);
+    assert.equal(math.statedCents, pasted.statedCents);
+    assert.equal(math.sumCents, pasted.sumCents);
+    assert.equal(math.flags.some((flag) => /7,200,000/.test(flag.note || '')), false);
+
+    const collapsedLines = [
+      'Framing labor 300 hours @ $80 $24,000',
+      'Total $24,250',
+    ];
+    const collapsed = checkBidArithmetic(collapsedLines.join(' '));
+    assert.ok(collapsed.flags.some((flag) => /7,200,000/.test(flag.note || '')));
+    const splitPdf = await extractPdfText(await textPdf(collapsedLines));
+    const splitMath = checkBidArithmetic(splitPdf);
+    assert.equal(splitMath.flags.some((flag) => /7,200,000/.test(flag.note || '')), false);
+    assert.equal(splitMath.statedCents, checkBidArithmetic(collapsedLines.join('\n')).statedCents);
   });
 
   test('a PDF past the page cap is not returned as a partial success', async () => {

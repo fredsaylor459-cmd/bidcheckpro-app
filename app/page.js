@@ -127,7 +127,7 @@ export default function Home() {
       <div style={styles.wrap}>
         <h1 style={styles.h1}>BidCheckPro</h1>
         <p style={styles.lede}>
-          Paste a bid, or upload a PDF or a photo of the bid or the plans. The preview names what is not in a roof, kitchen, bath, framing, or ground-up new-build bid, checks every number twice, and checks the contract paperwork.
+          Paste a bid, or upload a PDF or a photo of the bid or the plans. The preview names what is not in a roof, kitchen, bath, framing, or ground-up new-build bid, checks the math twice, and checks the contract paperwork.
           Built on 36 years of trades experience.
         </p>
 
@@ -235,10 +235,18 @@ export default function Home() {
             )}
             {result.terms && result.terms.bidA && <TermsTable terms={result.terms} />}
             {Array.isArray(result.paperwork) && <Paperwork rows={result.paperwork} />}
-            {result.licenseLookup && result.licenseLookup.url && (
+            {result.preview && Number.isInteger(result.paperworkCount) && result.paperworkCount > 0 && (
+              <p style={styles.note}>Contract paperwork: {result.paperworkCount} items are in the full report.</p>
+            )}
+            {result.licenseLookup && Array.isArray(result.licenseLookup.lookups) && result.licenseLookup.lookups.length > 0 && (
               <p style={styles.note}>
                 {result.licenseLookup.note}{' '}
-                <a href={result.licenseLookup.url}>{result.licenseLookup.board}</a>
+                {result.licenseLookup.lookups.map((row, index) => (
+                  <span key={`${row.url}-${index}`}>
+                    {index > 0 ? ' · ' : ''}
+                    <a href={row.url}>{row.board}</a>
+                  </span>
+                ))}
               </p>
             )}
             {result.localPrices && <p style={styles.note}>{result.localPrices.note}</p>}

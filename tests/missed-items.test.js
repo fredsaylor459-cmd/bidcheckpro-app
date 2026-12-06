@@ -672,17 +672,25 @@ describe('preview and paid review', { concurrency: false }, () => {
   });
 
   test('compare preview does not store either bid', async () => {
+    const bidA = 'Kitchen remodel\nDemo $800\nCabinets $4,000\nTotal $4,800';
+    const bidB = 'KITCHEN REMODEL\nScope of Work\nDemo and haul off $950\nCabinets and hardware $4,200\nTotal $5,150';
+    const compared = compareBids(bidA, bidB, 'receiving');
+    const scope = compared.flags.filter((flag) => flag.issue === 'Scope not in the other bid').map((flag) => flag.line);
+    assert.ok(scope.some((line) => /haul off/i.test(line)));
+    assert.equal(scope.some((line) => /only: demo$/i.test(line)), false);
     const result = await handleCompare({
-      bidText: 'Kitchen remodel\nDemo $800\nCabinets $4,000\nTotal $4,800',
-      secondBidText: 'KITCHEN REMODEL\nScope of Work\nDemo and haul off $950\nCabinets and hardware $4,200\nTotal $5,150',
+      bidText: bidA,
+      secondBidText: bidB,
       side: 'receiving',
       consent: false,
     });
     assert.equal(result.status, 200);
+    assert.equal(result.json.preview, true);
+    assert.equal(result.json.flags.length <= 3, true);
+    assert.equal(result.json.paperwork, undefined);
+    assert.ok(result.json.paperworkCount > 0);
+    assert.ok(result.json.lockedCount > 0);
     assert.equal(doubles.store.bidCount(), 0);
-    const scope = result.json.flags.filter((flag) => flag.issue === 'Scope not in the other bid').map((flag) => flag.line);
-    assert.ok(scope.some((line) => /haul off/i.test(line)));
-    assert.equal(scope.some((line) => /only: demo$/i.test(line)), false);
-    assert.equal(JSON.stringify(result.json.flags).toLowerCase().includes('scope of work'), false);
+    assert.equal(JSON.stringify(result.json).toLowerCase().includes('scope of work'), false);
   });
 });
