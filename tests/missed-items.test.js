@@ -1,0 +1,425 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { describe, test, beforeEach, afterEach } = require('node:test');
+const { checkBidArithmetic, compareBids, listScopeLabels } = require('../lib/bid-math');
+const { findMissedItems } = require('../lib/missed-items');
+const { handleCheckout, handleReview, handleCompare } = require('../lib/handlers');
+const { setModelClientForTests } = require('../lib/model-client');
+const { resetTestDoubles } = require('./helpers');
+
+const ROOF_INCOMPLETE = [
+  'ABC Roofing',
+  'Roof replacement, 24 squares',
+  '',
+  'Tear off existing shingles                 $1,800',
+  'Architectural shingles, 24 sq              $4,800',
+  'Synthetic underlayment                     $450',
+  'Drip edge                                  $220',
+  'Ice and water shield                       $380',
+  'Total                                      $8,010',
+].join('\n');
+
+const ROOF_COMPLETE = [
+  'ABC Roofing',
+  'Roof replacement, 24 squares, architectural shingles',
+  '',
+  'Tear-off and dumpster                         $1,800',
+  'Architectural shingles, 24 sq                 $4,800',
+  'Synthetic underlayment                        $620',
+  'Ice and water shield at eaves and valleys     $380',
+  'Drip edge, eaves and rakes                    $220',
+  'Starter course along the eaves                $160',
+  'Hip and ridge cap                             $240',
+  'Lead pipe jacks                               $140',
+  'Step flashing and counterflashing             $260',
+  'Ridge vent                                    $180',
+  'Decking replacement, per sheet if wood is bad $45',
+  'Building permit                               $175',
+  'Magnet sweep and cleanup                      $150',
+  'Total                                         $9,170',
+].join('\n');
+
+const KITCHEN_INCOMPLETE = [
+  'Kitchen remodel',
+  'Cabinets and install     $6,400',
+  'Quartz countertops       $3,200',
+  'Total                    $9,600',
+].join('\n');
+
+const KITCHEN_COMPLETE = [
+  'Kitchen remodel',
+  'Demo and haul-off                              $1,200',
+  'Cabinets                                       $6,400',
+  'Quartz countertops                             $3,200',
+  'Backsplash tile                                $980',
+  'Electrical rough-in and dedicated circuits     $1,450',
+  'Plumbing rough-in                              $980',
+  'Range hood ducted to the outside              $640',
+  'Appliance hookup for range, dishwasher, fridge $420',
+  'Patch and paint                                $700',
+  'Building permit                                $185',
+  'Total                                          $16,155',
+].join('\n');
+
+const BATH_INCOMPLETE = [
+  'Bathroom remodel',
+  'Acrylic tub and tile surround   $4,800',
+  'Vanity and top                  $1,100',
+  'Toilet                          $380',
+  'Total                           $6,280',
+].join('\n');
+
+const BATH_COMPLETE = [
+  'Bathroom remodel',
+  'Demo and haul-off of tub and tile   $900',
+  'Cement board backer                 $320',
+  'Schluter waterproofing              $480',
+  'Shower valve                        $260',
+  'Acrylic tub                         $1,400',
+  'Tile surround                       $2,200',
+  'Exhaust fan ducted outside          $340',
+  'Vanity and top                      $1,100',
+  'Toilet                              $380',
+  'Building permit                     $160',
+  'Total                               $7,540',
+].join('\n');
+
+const FRAMING_INCOMPLETE = [
+  'Room addition framing',
+  'Wall framing labor, 2x4 studs and headers   $4,800',
+  'Floor joists                                $1,600',
+  'Roof trusses                                $2,200',
+  'Total                                       $8,600',
+].join('\n');
+
+const FRAMING_COMPLETE = [
+  'Room addition framing',
+  'Wall framing, studs, headers, and plates      $4,800',
+  'Floor joists                                  $1,600',
+  'Roof trusses                                  $2,200',
+  'Wall and roof sheathing, OSB                 $1,450',
+  'Hold-downs, anchor bolts, and hurricane ties  $640',
+  'Structural engineering, stamped plans         $900',
+  'Permit                                        $280',
+  'Framing inspection included',
+  'Total                                         $11,870',
+].join('\n');
+
+const PLAIN_BID = 'Labor $1,000\nMaterials $800\nElectrical $360\nTotal $2,660';
+
+function missedIds(text) {
+  return findMissedItems(text).flags.map((flag) => flag.id);
+}
+
+function assertNoMisses(text) {
+  const math = checkBidArithmetic(text);
+  assert.equal(math.sumCents, math.statedCents, `sum ${math.sumCents} stated ${math.statedCents}`);
+  assert.deepEqual(missedIds(text), []);
+}
+
+function assertFlagTone(flag) {
+  assert.equal(flag.issue, 'Check whether this is included');
+  assert.equal(flag.kind, 'commonly_missed');
+  assert.match(flag.note, /Check whether this is included/);
+  assert.doesNotMatch(flag.note, /you forgot|you left|scam|rip-?off|dishonest/i);
+  assert.ok(flag.note.length > 40);
+}
+
+describe('commonly missed items', () => {
+  test('a roof replacement flags starter strip, ridge cap, and pipe boots, and keeps the $360 math error', () => {
+    const math = checkBidArithmetic(ROOF_INCOMPLETE);
+    assert.equal(math.sumCents, 765000);
+    assert.equal(math.statedCents, 801000);
+    const result = findMissedItems(ROOF_INCOMPLETE);
+    assert.deepEqual(result.trades.map((trade) => trade.id), ['roofing']);
+    const ids = result.flags.map((flag) => flag.id);
+    for (const id of ['starter_strip', 'ridge_cap', 'pipe_boots', 'step_flashing', 'vents', 'decking', 'permit', 'cleanup']) {
+      assert.ok(ids.includes(id), id);
+    }
+    for (const id of ['drip_edge', 'ice_and_water', 'underlayment', 'tearoff_disposal']) {
+      assert.equal(ids.includes(id), false, id);
+    }
+    result.flags.forEach(assertFlagTone);
+    const starter = result.flags.find((flag) => flag.id === 'starter_strip');
+    assert.match(starter.note, /eaves/i);
+    const boots = result.flags.find((flag) => flag.id === 'pipe_boots');
+    assert.match(boots.note, /vent/i);
+  });
+
+  test('a complete roof written in contractor wording does not flag those items', () => {
+    assertNoMisses(ROOF_COMPLETE);
+    const result = findMissedItems(ROOF_COMPLETE);
+    assert.match(result.tradeLabel, /roofing/);
+  });
+
+  test('different words for the same roofing piece count as present', () => {
+    const text = [
+      'Roof replacement',
+      'Starter course at the eaves',
+      'Hip and ridge',
+      'Lead pipe jacks',
+      'Total $1',
+    ].join('\n');
+    const ids = missedIds(text);
+    assert.equal(ids.includes('starter_strip'), false);
+    assert.equal(ids.includes('ridge_cap'), false);
+    assert.equal(ids.includes('pipe_boots'), false);
+    assert.ok(ids.includes('drip_edge'));
+  });
+
+  test('ridge vent is not ridge cap, and vent boots are pipe boots rather than attic vents', () => {
+    const ridgeVent = missedIds('Roof replacement\nRidge vent\nTotal $100');
+    assert.ok(ridgeVent.includes('ridge_cap'));
+    assert.equal(ridgeVent.includes('vents'), false);
+
+    const boots = missedIds('Roof replacement\nVent boots $100\nTotal $100');
+    assert.equal(boots.includes('pipe_boots'), false);
+    assert.ok(boots.includes('vents'));
+  });
+
+  test('a pipe-boot repair and a gutter invoice do not get the full roof checklist', () => {
+    const repair = [
+      'ABC Roofing',
+      'Roof repair',
+      'Replace 2 pipe boots $180',
+      'Seal the leak $90',
+      'Total $270',
+    ].join('\n');
+    assert.deepEqual(missedIds(repair), []);
+
+    const gutters = 'ABC Roofing\nSeamless gutters 120 lf $1,800\nTotal $1,800';
+    assert.deepEqual(findMissedItems(gutters).trades, []);
+    assert.deepEqual(missedIds(gutters), []);
+  });
+
+  test('a metal roof does not ask for a shingle starter strip, and a flat roof does not ask for ridge cap', () => {
+    const metal = [
+      'Standing seam metal roof replacement',
+      'Panels 24 sq $7,000',
+      'Underlayment $800',
+      'Total $7,800',
+    ].join('\n');
+    const metalIds = missedIds(metal);
+    assert.equal(metalIds.includes('starter_strip'), false);
+    assert.ok(metalIds.includes('ridge_cap'));
+
+    const flat = [
+      'TPO roof replacement',
+      'Tear-off of existing roof $2,000',
+      'TPO membrane $6,000',
+      'Total $8,000',
+    ].join('\n');
+    const flatIds = missedIds(flat);
+    assert.equal(flatIds.includes('starter_strip'), false);
+    assert.equal(flatIds.includes('ridge_cap'), false);
+    assert.equal(flatIds.includes('vents'), false);
+    assert.equal(flatIds.includes('underlayment'), false);
+    assert.ok(flatIds.includes('pipe_boots'));
+  });
+
+  test('kitchen, bath, and framing bids flag the common gaps and a written bid does not', () => {
+    const kitchen = missedIds(KITCHEN_INCOMPLETE);
+    for (const id of ['electrical_rough', 'plumbing_rough', 'permit', 'appliance_hookup', 'backsplash', 'demo_haul', 'patch_paint']) {
+      assert.ok(kitchen.includes(id), id);
+    }
+    assert.equal(kitchen.includes('range_hood'), false);
+    assertNoMisses(KITCHEN_COMPLETE);
+
+    const withRange = missedIds('Kitchen remodel\nCabinets $4,000\nGas range supplied by owner $0\nTotal $4,000');
+    assert.ok(withRange.includes('range_hood'));
+    assert.ok(withRange.includes('appliance_hookup'));
+
+    const electricalOnly = missedIds('Kitchen remodel\nElectrical rough-in $1,200\nCabinets $4,000\nTotal $5,200');
+    assert.equal(electricalOnly.includes('electrical_rough'), false);
+    assert.ok(electricalOnly.includes('plumbing_rough'));
+
+    const bath = missedIds(BATH_INCOMPLETE);
+    for (const id of ['waterproofing', 'exhaust_fan', 'shower_valve', 'tile_backer', 'permit', 'demo_haul']) {
+      assert.ok(bath.includes(id), id);
+    }
+    assert.equal(bath.includes('shower_pan'), false);
+    assertNoMisses(BATH_COMPLETE);
+
+    const shower = missedIds('Bathroom remodel\nTile the shower $3,000\nTotal $3,000');
+    assert.ok(shower.includes('shower_pan'));
+    assert.ok(shower.includes('waterproofing'));
+
+    const framing = missedIds(FRAMING_INCOMPLETE);
+    for (const id of ['hold_downs', 'sheathing', 'engineering', 'inspections', 'permit']) {
+      assert.ok(framing.includes(id), id);
+    }
+    assert.equal(findMissedItems(FRAMING_INCOMPLETE).trades.some((trade) => trade.id === 'roofing'), false);
+    assertNoMisses(FRAMING_COMPLETE);
+  });
+
+  test('a labor and materials bid is not treated as a trade checklist', () => {
+    const result = findMissedItems(PLAIN_BID);
+    assert.deepEqual(result.trades, []);
+    assert.deepEqual(result.flags, []);
+  });
+
+  test('the sending side still asks them to check, without accusing', () => {
+    const flag = findMissedItems(ROOF_INCOMPLETE, { side: 'sending' }).flags.find((item) => item.id === 'starter_strip');
+    assert.match(flag.note, /before you send the bid/i);
+    assertFlagTone(flag);
+  });
+});
+
+describe('compare matching', () => {
+  test('headings are not work items', () => {
+    const text = [
+      'KITCHEN REMODEL',
+      'Scope of Work:',
+      'ABC Roofing',
+      'Demo and haul off $950',
+      'LABOR',
+      'Labor $1,000',
+    ].join('\n');
+    assert.deepEqual(listScopeLabels(text), ['demo and haul off', 'labor']);
+  });
+
+  test('demo matches demo and haul off, and cabinets match cabinets and hardware', () => {
+    const bidA = [
+      'Kitchen remodel',
+      'Demo                 $800',
+      'Cabinets             $4,000',
+      'Total                $4,800',
+    ].join('\n');
+    const bidB = [
+      'KITCHEN REMODEL',
+      'Scope of Work',
+      'Demo and haul off    $950',
+      'Cabinets and hardware $4,200',
+      'Total                $5,150',
+    ].join('\n');
+    const result = compareBids(bidA, bidB);
+    const scope = result.flags.filter((flag) => flag.issue === 'Scope not in the other bid');
+    assert.deepEqual(scope, []);
+    assert.equal(JSON.stringify(result.flags).toLowerCase().includes('scope of work'), false);
+    assert.match(result.summary, /4800/);
+    assert.match(result.summary, /5150/);
+  });
+
+  test('felt matches synthetic underlayment, and tear-off does not match installing shingles', () => {
+    const felt = compareBids(
+      'Roof replacement\nFelt $200\nTotal $200',
+      'Roof replacement\nSynthetic underlayment $240\nTotal $240',
+    );
+    assert.deepEqual(felt.flags.filter((flag) => flag.issue === 'Scope not in the other bid'), []);
+
+    const install = compareBids(
+      'Roof replacement\nArchitectural shingles $4,800\nTotal $4,800',
+      'Roof replacement\nInstall architectural shingles $4,800\nTotal $4,800',
+    );
+    assert.deepEqual(install.flags.filter((flag) => flag.issue === 'Scope not in the other bid'), []);
+
+    const different = compareBids(
+      'Roof replacement\nTear off existing shingles $1,800\nTotal $1,800',
+      'Roof replacement\nInstall architectural shingles $4,800\nTotal $4,800',
+    );
+    const scope = different.flags.filter((flag) => flag.issue === 'Scope not in the other bid');
+    assert.equal(scope.length, 2);
+    assert.match(scope.map((flag) => flag.line).join('\n'), /tear off existing shingles/i);
+    assert.match(scope.map((flag) => flag.line).join('\n'), /install architectural shingles/i);
+  });
+
+  test('ridge cap and pipe boots stay different lines', () => {
+    const result = compareBids(
+      'Roof replacement\nArchitectural shingles $5,000\nRidge cap $240\nTotal $5,240',
+      'Roof replacement\nArchitectural shingles $5,000\nPipe boots $180\nTotal $5,180',
+    );
+    const scope = result.flags.filter((flag) => flag.issue === 'Scope not in the other bid').map((flag) => flag.line);
+    assert.deepEqual(scope.sort(), ['Bid A only: ridge cap', 'Bid B only: pipe boots']);
+  });
+});
+
+describe('preview and paid review', { concurrency: false }, () => {
+  let doubles;
+
+  beforeEach(() => {
+    doubles = resetTestDoubles();
+  });
+
+  afterEach(() => {
+    setModelClientForTests(null);
+  });
+
+  test('the free preview flags the roof gaps and the $360 error without storing the bid', async () => {
+    const result = await handleReview({ bidText: ROOF_INCOMPLETE, side: 'receiving', consent: false });
+    assert.equal(result.status, 200);
+    assert.equal(result.json.preview, true);
+    assert.equal(doubles.store.bidCount(), 0);
+    const lines = result.json.flags.map((flag) => flag.line);
+    assert.ok(lines.includes('Starter strip'));
+    assert.ok(lines.includes('Ridge cap'));
+    assert.ok(lines.includes('Pipe boots'));
+    const math = result.json.flags.find((flag) => flag.issue === 'Total does not match line items');
+    assert.ok(math);
+    assert.match(math.note, /7650 vs 8010/);
+    assert.match(result.json.summary, /roofing bid/i);
+    assert.match(result.json.summary, /7650/);
+    result.json.flags.filter((flag) => flag.kind === 'commonly_missed').forEach(assertFlagTone);
+    assert.match(result.json.summary, /Free preview/);
+
+    const clean = await handleReview({ bidText: ROOF_COMPLETE, side: 'receiving', consent: false });
+    assert.equal(clean.status, 200);
+    assert.equal(clean.json.preview, true);
+    assert.deepEqual(clean.json.flags.filter((flag) => flag.kind === 'commonly_missed'), []);
+    assert.equal(clean.json.flags.some((flag) => flag.issue === 'Check whether this is included'), false);
+    assert.match(clean.json.summary, /written in the bid/);
+    assert.equal(doubles.store.bidCount(), 0);
+  });
+
+  test('a paid review keeps the same roof gaps and is not capped like the preview', async () => {
+    const created = await handleCheckout({
+      tier: 'single',
+      bidText: ROOF_INCOMPLETE,
+      side: 'receiving',
+      consent: true,
+    });
+    assert.equal(created.status, 200);
+    const stored = await doubles.store.getBid(created.json.bidId);
+    doubles.gateway.markPaid(stored.sessionId);
+    const review = await handleReview({
+      accessToken: created.json.accessToken,
+      sessionId: stored.sessionId,
+    });
+    assert.equal(review.status, 200);
+    assert.equal(review.json.preview, false);
+    assert.equal(review.json.tier, 'single');
+    for (const line of ['Starter strip', 'Ridge cap', 'Pipe boots']) {
+      assert.ok(review.json.flags.some((flag) => flag.line === line), line);
+    }
+    assert.ok(review.json.flags.some((flag) => /7650 vs 8010/.test(flag.note)));
+  });
+
+  test('a model preview still keeps the trade checks past the two-flag cap', async () => {
+    setModelClientForTests(async () => ({
+      flags: [
+        { line: 'Model flag', issue: 'From the model', note: 'model note', severity: 'low' },
+      ],
+      summary: 'model summary',
+      questions: [],
+    }));
+    const result = await handleReview({ bidText: ROOF_INCOMPLETE, side: 'receiving', consent: true });
+    assert.equal(result.json.preview, true);
+    assert.equal(doubles.store.bidCount(), 0);
+    assert.ok(result.json.flags.some((flag) => flag.line === 'Model flag'));
+    assert.ok(result.json.flags.some((flag) => flag.line === 'Starter strip'));
+    assert.ok(result.json.flags.filter((flag) => flag.kind === 'commonly_missed').length > 2);
+  });
+
+  test('compare preview does not store either bid', async () => {
+    const result = await handleCompare({
+      bidText: 'Kitchen remodel\nDemo $800\nCabinets $4,000\nTotal $4,800',
+      secondBidText: 'KITCHEN REMODEL\nScope of Work\nDemo and haul off $950\nCabinets and hardware $4,200\nTotal $5,150',
+      side: 'receiving',
+      consent: false,
+    });
+    assert.equal(result.status, 200);
+    assert.equal(doubles.store.bidCount(), 0);
+    assert.deepEqual(result.json.flags.filter((flag) => flag.issue === 'Scope not in the other bid'), []);
+    assert.equal(JSON.stringify(result.json.flags).toLowerCase().includes('scope of work'), false);
+  });
+});

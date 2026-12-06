@@ -96,7 +96,7 @@ export default function Home() {
       <div style={styles.wrap}>
         <h1 style={styles.h1}>BidCheckPro</h1>
         <p style={styles.lede}>
-          Paste a bid. Get a preview that flags soft numbers, missing items, high labor, vague allowances, and totals that do not match the line items.
+          Paste a bid. The preview flags items a roof, kitchen, bath, or framing bid often leaves off, in plain language, plus soft numbers, high labor, vague allowances, and totals that do not match the line items.
           Built on 36 years of trades experience.
         </p>
 
@@ -159,8 +159,8 @@ export default function Home() {
             )}
             <div>
               {result.flags?.map((f, i) => (
-                <div key={i} style={styles.flag}>
-                  <strong>{f.line}</strong> — {f.issue} ({f.severity})
+                <div key={i} style={f.severity === 'high' ? styles.flag : styles.check}>
+                  <strong>{f.line}</strong> — {f.issue}{f.severity === 'high' ? ' (high)' : ''}
                   <div style={styles.noteText}>{f.note}</div>
                 </div>
               ))}
@@ -221,6 +221,7 @@ const styles = {
   error: { color: '#b42318', marginTop: 8 },
   result: { background: '#f6f4ee', border: '1px solid #c9c5b8', borderRadius: 8, padding: 20, marginTop: 16 },
   flag: { background: '#f8ece9', borderLeft: '3px solid #b42318', padding: '10px 12px', margin: '8px 0' },
+  check: { background: '#f8f1e4', borderLeft: '3px solid #8a5a12', padding: '10px 12px', margin: '8px 0' },
   noteText: { fontSize: 14, marginTop: 4 },
   note: { color: '#5c5a54', fontSize: 14 },
   pricing: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 },
