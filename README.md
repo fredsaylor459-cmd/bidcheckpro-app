@@ -1,6 +1,6 @@
 # BidCheckPro — Automated Bid Review
 
-Paste a bid. The free preview flags soft numbers, missing items, high labor, vague allowances, and totals that do not match the line items. For roofing, kitchen, bathroom, and framing or addition bids, it also flags items those trades commonly leave off, worded as a check rather than an accusation. A second bid can be compared on the page and at `POST /api/compare`. Lines that describe the same work in different words are treated as one item, and headings are not counted as work.
+Paste a bid. The free preview flags soft numbers, missing items, high labor, vague allowances, and totals that do not match the line items. For roofing, kitchen, bathroom, and framing or addition bids, it also flags items those trades commonly leave off, worded as a check rather than an accusation. A second bid can be compared on the page and at `POST /api/compare`. The same work written differently is one item. A combined line only covers the parts it names, haul-off is separate from demo, and headings are not counted as work.
 
 Server prices, charged only by Stripe Checkout:
 

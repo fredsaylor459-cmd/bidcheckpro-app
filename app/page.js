@@ -157,14 +157,7 @@ export default function Home() {
                 {result.comparison.differenceCents != null ? ` · difference ${formatCents(result.comparison.differenceCents)}` : ''}
               </p>
             )}
-            <div>
-              {result.flags?.map((f, i) => (
-                <div key={i} style={f.severity === 'high' ? styles.flag : styles.check}>
-                  <strong>{f.line}</strong> — {f.issue}{f.severity === 'high' ? ' (high)' : ''}
-                  <div style={styles.noteText}>{f.note}</div>
-                </div>
-              ))}
-            </div>
+            <FlagList flags={result.flags || []} />
             {result.questions && (
               <div>
                 <h3>Questions to ask</h3>
@@ -197,6 +190,28 @@ export default function Home() {
         </div>
       </div>
     </main>
+  );
+}
+
+function FlagLine({ flag }) {
+  return (
+    <div style={flag.severity === 'high' ? styles.flag : styles.check}>
+      <strong>{flag.line}</strong> — {flag.issue}{flag.severity === 'high' ? ' (high)' : ''}
+      <div style={styles.noteText}>{flag.note}</div>
+    </div>
+  );
+}
+
+function FlagList({ flags }) {
+  const checks = flags.filter((flag) => flag.kind === 'commonly_missed');
+  const other = flags.filter((flag) => flag.kind !== 'commonly_missed');
+  const grouped = checks.length >= 4;
+  return (
+    <div>
+      {other.map((flag, index) => <FlagLine key={`other-${index}`} flag={flag} />)}
+      {grouped && <h3 style={{ margin: '16px 0 4px' }}>Check whether these are written in the bid</h3>}
+      {checks.map((flag, index) => <FlagLine key={`check-${index}`} flag={flag} />)}
+    </div>
   );
 }
 

@@ -270,6 +270,41 @@ describe('commonly missed items', () => {
     assert.equal(missedIds(bath).includes('waterproofing'), false);
   });
 
+  test('demo does not cover haul-off, bare words need a roofing line, and a decking allowance needs a sheet rate', () => {
+    const demoOnly = 'Kitchen remodel\nDemo $800\nCabinets $4,000\nTotal $4,800';
+    assert.ok(missedIds(demoOnly).includes('demo_haul'));
+    const hauled = 'Kitchen remodel\nDemo and haul-off $1,200\nCabinets $4,000\nTotal $5,200';
+    assert.equal(missedIds(hauled).includes('demo_haul'), false);
+
+    const looseWords = [
+      'Roof replacement',
+      'Flashing $400',
+      'Pipe flashing $80',
+      'Work boots for the crew $40',
+      'Bottle jacks for the scaffold $60',
+      'Total $580',
+    ].join('\n');
+    const loose = missedIds(looseWords);
+    assert.ok(loose.includes('step_flashing'));
+    assert.equal(loose.includes('pipe_boots'), false);
+    assert.ok(loose.includes('starter_strip'));
+
+    const bareLine = 'Roof replacement\nStarter $80\nBoots $90\nTotal $170';
+    const bare = missedIds(bareLine);
+    assert.equal(bare.includes('starter_strip'), false);
+    assert.equal(bare.includes('pipe_boots'), false);
+
+    const allowance = 'Roof replacement\nArchitectural shingles $4,800\nAllowance for decking repair\nTotal $4,800';
+    const deck = findMissedItems(allowance).flags.find((flag) => flag.id === 'decking');
+    assert.ok(deck);
+    assert.equal(deck.issue, 'Check the rate per sheet');
+    assert.match(deck.note, /per-sheet rate/i);
+    assert.equal(deck.severity, 'low');
+
+    const rated = 'Roof replacement\nAllowance for decking $45 per sheet\nTotal $45';
+    assert.equal(missedIds(rated).includes('decking'), false);
+  });
+
   test('a labor and materials bid is not treated as a trade checklist', () => {
     const result = findMissedItems(PLAIN_BID);
     assert.deepEqual(result.trades, []);
@@ -296,7 +331,7 @@ describe('compare matching', () => {
     assert.deepEqual(listScopeLabels(text), ['demo and haul off', 'labor']);
   });
 
-  test('demo matches demo and haul off, and cabinets match cabinets and hardware', () => {
+  test('demo does not cover haul-off, and a short label does not swallow a combined line', () => {
     const bidA = [
       'Kitchen remodel',
       'Demo                 $800',
@@ -307,15 +342,23 @@ describe('compare matching', () => {
       'KITCHEN REMODEL',
       'Scope of Work',
       'Demo and haul off    $950',
-      'Cabinets and hardware $4,200',
-      'Total                $5,150',
+      'Cabinets, countertops, and backsplash $9,200',
+      'Total                $10,150',
     ].join('\n');
     const result = compareBids(bidA, bidB);
-    const scope = result.flags.filter((flag) => flag.issue === 'Scope not in the other bid');
-    assert.deepEqual(scope, []);
+    const scope = result.flags.filter((flag) => flag.issue === 'Scope not in the other bid').map((flag) => flag.line);
+    assert.ok(scope.some((line) => /haul off/i.test(line)));
+    assert.ok(scope.some((line) => /countertops/i.test(line)));
+    assert.ok(scope.some((line) => /backsplash/i.test(line)));
+    assert.equal(scope.some((line) => /only: demo$/i.test(line)), false);
+    assert.equal(scope.some((line) => /only: cabinets$/i.test(line)), false);
     assert.equal(JSON.stringify(result.flags).toLowerCase().includes('scope of work'), false);
-    assert.match(result.summary, /4800/);
-    assert.match(result.summary, /5150/);
+
+    const sameHaul = compareBids(
+      'Kitchen remodel\nDemolition and dumpster $900\nTotal $900',
+      'Kitchen remodel\nDemo and haul off $950\nTotal $950',
+    );
+    assert.deepEqual(sameHaul.flags.filter((flag) => flag.issue === 'Scope not in the other bid'), []);
   });
 
   test('felt matches synthetic underlayment, and tear-off does not match installing shingles', () => {
@@ -465,7 +508,9 @@ describe('preview and paid review', { concurrency: false }, () => {
     });
     assert.equal(result.status, 200);
     assert.equal(doubles.store.bidCount(), 0);
-    assert.deepEqual(result.json.flags.filter((flag) => flag.issue === 'Scope not in the other bid'), []);
+    const scope = result.json.flags.filter((flag) => flag.issue === 'Scope not in the other bid').map((flag) => flag.line);
+    assert.ok(scope.some((line) => /haul off/i.test(line)));
+    assert.equal(scope.some((line) => /only: demo$/i.test(line)), false);
     assert.equal(JSON.stringify(result.json.flags).toLowerCase().includes('scope of work'), false);
   });
 });
