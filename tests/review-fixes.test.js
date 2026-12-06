@@ -239,6 +239,21 @@ describe('review fixes', () => {
     assert.ok(wrong.flags.some((flag) => flag.issue === 'Percent fee does not match'));
     const each = checkBidArithmetic('24 windows @ $350 each $8,400\nTotal $8,400');
     assert.equal(each.checkedTwice, true);
+    const laborFee = checkBidArithmetic([
+      'Labor $80,000',
+      'Materials $20,000',
+      'Builder fee 15% of labor $12,000',
+      'Total $112,000',
+    ].join('\n'));
+    assert.equal(laborFee.flags.some((flag) => flag.issue === 'Percent fee does not match'), false);
+    assert.equal(laborFee.checkedTwice, true);
+    const materialFee = checkBidArithmetic([
+      'Labor $80,000',
+      'Materials $20,000',
+      'Builder fee 15% of materials $3,000',
+      'Total $103,000',
+    ].join('\n'));
+    assert.equal(materialFee.checkedTwice, true);
   });
 
   test('tear-out, paint, and a combined cabinet line are the same scope', () => {
@@ -292,6 +307,13 @@ describe('review fixes', () => {
     const merged = dedupeFlags([...missed.flags, ...contract.flags]);
     assert.equal(merged.filter((flag) => /warrant/i.test(`${flag.id || ''} ${flag.line} ${flag.issue}`)).length, 1);
     assert.equal(merged.filter((flag) => /\bclean/i.test(`${flag.id || ''} ${flag.line} ${flag.issue}`)).length, 1);
+    const math = dedupeFlags([
+      { kind: 'math_check', line: 'Cleanup 10 hrs @ $50 $400', issue: 'Line total does not match quantity times rate' },
+      { kind: 'math_check', line: 'Warranty 2 hrs @ $40 $90', issue: 'Line total does not match quantity times rate' },
+      { kind: 'commonly_missed', id: 'cleanup', line: 'Cleanup', issue: 'Not in this bid: Cleanup' },
+      { kind: 'commonly_missed', id: 'warranty', line: 'Warranty', issue: 'Not in this bid: Warranty' },
+    ]);
+    assert.equal(math.filter((flag) => flag.kind === 'math_check').length, 2);
   });
 
   test('a framing bid in Texas does not show only the plumbing board', () => {
