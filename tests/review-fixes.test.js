@@ -256,6 +256,15 @@ describe('review fixes', () => {
       'Total $103,000',
     ].join('\n'));
     assert.equal(materialFee.checkedTwice, true);
+    const both = checkBidArithmetic([
+      'Labor $80,000',
+      'Materials $20,000',
+      'Permits $5,000',
+      'Builder fee 10% of labor and materials $10,000',
+      'Total $115,000',
+    ].join('\n'));
+    assert.equal(both.flags.some((flag) => flag.issue === 'Percent fee does not match'), false);
+    assert.equal(both.checkedTwice, true);
     const missingLabor = checkBidArithmetic('Overhead 10% of labor $1,000\nTotal $1,000');
     const feeFlag = missingLabor.flags.find((flag) => /overhead/i.test(flag.line));
     assert.ok(feeFlag);
