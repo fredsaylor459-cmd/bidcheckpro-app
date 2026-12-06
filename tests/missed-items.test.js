@@ -413,6 +413,25 @@ describe('compare matching', () => {
     assert.equal(scope.some((line) => /roof replacement/.test(line)), false);
   });
 
+  test('supply only and install only stay different, and an exclusion covers every part', () => {
+    const cabinets = compareBids(
+      'Kitchen remodel\nCabinets, supply only $4,000\nTotal $4,000',
+      'Kitchen remodel\nCabinets, install only $6,000\nTotal $6,000',
+    );
+    const cabinetScope = cabinets.flags.filter((flag) => flag.issue === 'Scope not in the other bid').map((flag) => flag.line);
+    assert.ok(cabinetScope.some((line) => /supply only/i.test(line)));
+    assert.ok(cabinetScope.some((line) => /install only/i.test(line)));
+    assert.equal(cabinetScope.some((line) => /only: cabinets$/i.test(line)), false);
+
+    const excluded = compareBids(
+      'Kitchen remodel\nExcludes permits and disposal\nCabinets $4,000\nTotal $4,000',
+      'Kitchen remodel\nDisposal $300\nCabinets $4,000\nTotal $4,300',
+    );
+    const excludedScope = excluded.flags.filter((flag) => flag.issue === 'Scope not in the other bid').map((flag) => flag.line);
+    assert.ok(excludedScope.some((line) => /exclude/i.test(line) && /disposal/i.test(line)));
+    assert.ok(excludedScope.some((line) => /only: disposal$/i.test(line)));
+  });
+
   test('ridge cap and pipe boots stay different lines', () => {
     const result = compareBids(
       'Roof replacement\nArchitectural shingles $5,000\nRidge cap $240\nTotal $5,240',
