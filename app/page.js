@@ -99,18 +99,24 @@ export default function Home() {
   async function uploadFile(file, which) {
     if (!file) return;
     setError('');
+    if (file.size > 4 * 1024 * 1024) {
+      setError('File too big. Paste the text or use a smaller photo.');
+      return;
+    }
     setLoading(true);
     try {
       const body = new FormData();
       body.append('file', file);
       body.append('consent', consent ? 'true' : 'false');
       const res = await fetch('/api/extract', { method: 'POST', body });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not read that file.');
-      if (which === 'second') setSecondBidText(data.text || '');
-      else setBidText(data.text || '');
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error((data && data.error) || 'File too big. Paste the text or use a smaller photo.');
+      }
+      if (which === 'second') setSecondBidText((data && data.text) || '');
+      else setBidText((data && data.text) || '');
     } catch (e) {
-      setError(e.message);
+      setError(e.message || 'File too big. Paste the text or use a smaller photo.');
     } finally {
       setLoading(false);
     }
@@ -214,7 +220,11 @@ export default function Home() {
           <div style={styles.result}>
             <h2>Review</h2>
             {result.preview && <p style={styles.note}>Free preview.</p>}
+            {result.tally && <p><strong>{result.tally.line}</strong></p>}
             <p><strong>Summary:</strong> {result.summary}</p>
+            {result.lockedCount > 0 && (
+              <p style={styles.note}>Unlock the full report: {result.lockedCount} more items.</p>
+            )}
             {result.comparison && (
               <p style={styles.note}>
                 Bid A {formatCents(result.comparison.bidACents)} · Bid B {formatCents(result.comparison.bidBCents)}
@@ -232,7 +242,7 @@ export default function Home() {
               </p>
             )}
             {result.localPrices && <p style={styles.note}>{result.localPrices.note}</p>}
-            <FlagList flags={result.flags || []} />
+            <FlagList flags={result.flags || []} groups={result.groups} />
             {result.questions && (
               <div>
                 <h3>Questions to ask</h3>
@@ -316,15 +326,28 @@ function TermsTable({ terms }) {
   );
 }
 
-function FlagList({ flags }) {
-  const checks = flags.filter((flag) => flag.kind === 'commonly_missed');
-  const other = flags.filter((flag) => flag.kind !== 'commonly_missed');
-  const grouped = checks.length >= 4;
+function FlagList({ flags, groups }) {
+  if (groups) {
+    const sections = [
+      ['Fix first', groups.fixFirst],
+      ['Missing from bid', groups.missing],
+      ['Paperwork', groups.paperwork],
+      ['Vague items', groups.vague],
+    ];
+    return (
+      <div>
+        {sections.map(([title, rows]) => (rows && rows.length ? (
+          <div key={title}>
+            <h3 style={{ margin: '16px 0 4px' }}>{title} ({rows.length})</h3>
+            {rows.map((flag, index) => <FlagLine key={`${title}-${index}`} flag={flag} />)}
+          </div>
+        ) : null))}
+      </div>
+    );
+  }
   return (
     <div>
-      {other.map((flag, index) => <FlagLine key={`other-${index}`} flag={flag} />)}
-      {grouped && <h3 style={{ margin: '16px 0 4px' }}>Not in this bid</h3>}
-      {checks.map((flag, index) => <FlagLine key={`check-${index}`} flag={flag} />)}
+      {flags.map((flag, index) => <FlagLine key={`flag-${index}`} flag={flag} />)}
     </div>
   );
 }

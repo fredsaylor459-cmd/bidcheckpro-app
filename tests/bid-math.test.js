@@ -34,13 +34,13 @@ describe('bid arithmetic', () => {
     const result = checkBidArithmetic(MISMATCH);
     assert.equal(result.sumCents, 216000);
     assert.equal(result.statedCents, 266000);
-    assert.equal(exactAmount(result.sumCents), '2160');
-    assert.equal(exactAmount(result.statedCents), '2660');
+    assert.equal(exactAmount(result.sumCents), '$2,160');
+    assert.equal(exactAmount(result.statedCents), '$2,660');
     const flag = result.flags.find((item) => item.issue === 'Total does not match line items');
     assert.ok(flag);
-    assert.match(flag.note, /2160/);
-    assert.match(flag.note, /2660/);
-    assert.match(flag.note, /2160 vs 2660/);
+    assert.match(flag.note, /\$2,160/);
+    assert.match(flag.note, /\$2,660/);
+    assert.match(flag.note, /\$2,160 vs \$2,660/);
   });
 
   test('a total that matches the line items is not flagged', () => {
@@ -56,7 +56,7 @@ describe('bid arithmetic', () => {
     const result = checkBidArithmetic('Framing labor 10 hr $40 $500\nTotal $500');
     const flag = result.flags.find((item) => item.issue === 'Line total does not match quantity times rate');
     assert.ok(flag);
-    assert.match(flag.note, /400 vs 500/);
+    assert.match(flag.note, /\$400 vs \$500/);
     assert.equal(result.checkedTwice, false);
     assert.equal(result.flags.some((item) => item.issue === 'Checked twice'), false);
   });
@@ -69,8 +69,8 @@ describe('bid arithmetic', () => {
     assert.equal(result.comparison.differenceCents, 50000);
     assert.equal(result.comparison.higher, 'a');
     const flag = result.flags.find((item) => item.issue === 'Bid totals differ');
-    assert.match(flag.note, /2660/);
-    assert.match(flag.note, /2160/);
+    assert.match(flag.note, /\$2,660/);
+    assert.match(flag.note, /\$2,160/);
     assert.equal(JSON.stringify(result).includes(MISMATCH), false);
   });
 
@@ -83,7 +83,7 @@ describe('bid arithmetic', () => {
     const line = checkBidArithmetic(wrongLine);
     assert.equal(line.checkedTwice, false);
     const extension = line.flags.find((flag) => flag.issue === 'Line total does not match quantity times rate');
-    assert.match(extension.note, /780 vs 900/);
+    assert.match(extension.note, /\$780 vs \$900/);
     assert.equal(line.flags.some((flag) => flag.issue === 'Total does not match line items'), false);
 
     const schedule = [
@@ -99,7 +99,7 @@ describe('bid arithmetic', () => {
     const pay = checkBidArithmetic(schedule);
     assert.equal(pay.checkedTwice, false);
     const payFlag = pay.flags.find((flag) => flag.issue === 'Payment schedule does not match the total');
-    assert.match(payFlag.note, /1800 vs 1944/);
+    assert.match(payFlag.note, /\$1,800 vs \$1,944/);
 
     const agreed = [
       'Labor $1,000',

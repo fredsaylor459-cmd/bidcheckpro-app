@@ -2,10 +2,11 @@
 const nextConfig = {
   reactStrictMode: true,
   experimental: {
-    // Photo uploads are JSON with about 1.2MB of base64, plus a little wrapping.
-    // Keep the parser limit above that. The photo route also checks the bytes.
+    // Bid file uploads are rejected above 4MB in the extract route so they stay
+    // under the host request limit. Storm photos are still rejected above 1.2MB
+    // in the storm photo handler.
     serverActions: {
-      bodySizeLimit: '2mb',
+      bodySizeLimit: '4mb',
     },
   },
 };

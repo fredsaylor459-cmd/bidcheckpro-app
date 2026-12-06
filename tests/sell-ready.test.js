@@ -43,7 +43,7 @@ describe('sell-ready checkout, mail, and bid checks', { concurrency: false }, ()
     assert.equal(result.json.preview, true);
     const flag = result.json.flags.find((item) => item.issue === 'Total does not match line items');
     assert.ok(flag);
-    assert.match(flag.note, /2160 vs 2660/);
+    assert.match(flag.note, /\$2,160 vs \$2,660/);
     assert.equal(doubles.store.bidCount(), 0);
   });
 
@@ -58,8 +58,8 @@ describe('sell-ready checkout, mail, and bid checks', { concurrency: false }, ()
     assert.equal(result.json.comparison.bidACents, 266000);
     assert.equal(result.json.comparison.bidBCents, 216000);
     assert.equal(result.json.comparison.differenceCents, 50000);
-    assert.match(result.json.summary, /2660/);
-    assert.match(result.json.summary, /2160/);
+    assert.match(result.json.summary, /\$2,660/);
+    assert.match(result.json.summary, /\$2,160/);
     assert.equal(doubles.store.bidCount(), 0);
     const missing = await handleCompare({ bidText: MISMATCH, secondBidText: 'short' });
     assert.equal(missing.status, 400);
@@ -116,7 +116,7 @@ describe('sell-ready checkout, mail, and bid checks', { concurrency: false }, ()
     assert.equal(secondResult.json.duplicate, true);
     assert.equal(replay.json.duplicate, true);
     assert.equal(transport.messages.length, 1);
-    assert.match(transport.messages[0].text, /2160 vs 2660/);
+    assert.match(transport.messages[0].text, /\$2,160 vs \$2,660/);
     assert.equal(transport.messages[0].idempotencyKey, 'fulfillment:evt_session_a');
     assert.equal(JSON.stringify(firstResult).includes('synthetic-buyer@example.test'), false);
     assert.equal(JSON.stringify(secondResult).includes('synthetic-buyer@example.test'), false);

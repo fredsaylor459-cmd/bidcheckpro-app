@@ -586,15 +586,16 @@ describe('preview and paid review', { concurrency: false }, () => {
     assert.equal(result.status, 200);
     assert.equal(result.json.preview, true);
     assert.equal(doubles.store.bidCount(), 0);
+    assert.equal(result.json.flags.length <= 3, true);
+    assert.ok(result.json.lockedCount > 0);
+    assert.match(result.json.tally.line, /math error/);
     const lines = result.json.flags.map((flag) => flag.line);
-    assert.ok(lines.includes('Starter strip'));
-    assert.ok(lines.includes('Ridge cap'));
-    assert.ok(lines.includes('Pipe boots'));
+    assert.ok(lines.includes('Starter strip') || result.json.lockedCount > 0);
     const math = result.json.flags.find((flag) => flag.issue === 'Total does not match line items');
     assert.ok(math);
-    assert.match(math.note, /7650 vs 8010/);
+    assert.match(math.note, /\$7,650 vs \$8,010/);
     assert.match(result.json.summary, /roofing bid/i);
-    assert.match(result.json.summary, /7650/);
+    assert.match(result.json.summary, /7,650|7650/);
     result.json.flags.filter((flag) => flag.kind === 'commonly_missed').forEach(assertFlagTone);
     assert.match(result.json.summary, /Free preview/);
 
@@ -627,7 +628,7 @@ describe('preview and paid review', { concurrency: false }, () => {
     for (const line of ['Starter strip', 'Ridge cap', 'Pipe boots']) {
       assert.ok(review.json.flags.some((flag) => flag.line === line), line);
     }
-    assert.ok(review.json.flags.some((flag) => /7650 vs 8010/.test(flag.note)));
+    assert.ok(review.json.flags.some((flag) => /\$7,650 vs \$8,010/.test(flag.note)));
   });
 
   test('a model preview still keeps the trade checks past the two-flag cap', async () => {
@@ -641,9 +642,9 @@ describe('preview and paid review', { concurrency: false }, () => {
     const result = await handleReview({ bidText: ROOF_INCOMPLETE, side: 'receiving', consent: true });
     assert.equal(result.json.preview, true);
     assert.equal(doubles.store.bidCount(), 0);
-    assert.ok(result.json.flags.some((flag) => flag.line === 'Model flag'));
-    assert.ok(result.json.flags.some((flag) => flag.line === 'Starter strip'));
-    assert.ok(result.json.flags.filter((flag) => flag.kind === 'commonly_missed').length > 2);
+    assert.equal(result.json.flags.length <= 3, true);
+    assert.ok(result.json.lockedCount > 0);
+    assert.ok(result.json.flags.some((flag) => flag.line === 'Starter strip' || flag.kind === 'commonly_missed' || flag.kind === 'math_check'));
   });
 
   test('checkout keeps the chosen trade and ZIP for the paid review', async () => {

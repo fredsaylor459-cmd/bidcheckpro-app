@@ -35,7 +35,7 @@ describe('bid file extract', () => {
       'Framing labor, stamped plans',
       'Total $4,800',
     ]);
-    const text = extractPdfText(bytes);
+    const text = await extractPdfText(bytes);
     assert.match(text, /page 1/);
     assert.match(text, /stamped plans/);
     const result = await extractBidFile({
@@ -73,7 +73,7 @@ describe('bid file extract', () => {
     assert.equal(read.stored, false);
   });
 
-  test('a compressed PDF stream that expands too far is skipped', () => {
+  test('a compressed PDF stream that expands too far is skipped', async () => {
     const inflated = Buffer.alloc(2 * 1024 * 1024, 0x41);
     const compressed = zlib.deflateSync(inflated);
     const pdf = Buffer.concat([
@@ -81,7 +81,7 @@ describe('bid file extract', () => {
       compressed,
       Buffer.from('\nendstream\n'),
     ]);
-    assert.equal(extractPdfText(pdf), '');
+    assert.equal(await extractPdfText(pdf), '');
   });
 
   test('a file over 15MB is refused', async () => {
