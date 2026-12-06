@@ -73,6 +73,25 @@ describe('bid file extract', () => {
     assert.equal(read.stored, false);
   });
 
+  test('a PDF past the page cap is not returned as a partial success', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (let index = 0; index < 41; index += 1) {
+      const page = doc.addPage();
+      page.drawText(`Page ${index + 1} labor total permit framing`, { x: 72, y: 720, size: 12, font });
+    }
+    const bytes = Buffer.from(await doc.save());
+    assert.equal(await extractPdfText(bytes), '');
+    const result = await extractBidFile({
+      bytes,
+      filename: 'long.pdf',
+      mime: 'application/pdf',
+      consent: false,
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /paste the text/i);
+  });
+
   test('a compressed PDF stream that expands too far is skipped', async () => {
     const inflated = Buffer.alloc(2 * 1024 * 1024, 0x41);
     const compressed = zlib.deflateSync(inflated);

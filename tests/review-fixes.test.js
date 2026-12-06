@@ -126,6 +126,9 @@ describe('review fixes', () => {
     assert.equal(plumbing.licenseLookup.lookups.some((row) => /tdlr\.texas\.gov/i.test(row.url) && /Plumbing Examiners/.test(row.board)), false);
     const hvac = reviewContract('HVAC in Texas\nTotal $5,000');
     assert.ok(hvac.licenseLookup.lookups.some((row) => /tdlr\.texas\.gov/i.test(row.url)));
+    assert.match(reviewContract('Roofing in Arizona\nTotal $5,000').licenseLookup.url, /azroc|roc\.az/i);
+    assert.match(reviewContract('Roofing in Oregon\nTotal $5,000').licenseLookup.url, /ccb\.state\.or\.us/);
+    assert.match(reviewContract('Roofing in Washington\nTotal $5,000').licenseLookup.url, /lni\.wa\.gov/);
 
     const timed = reviewContract('Start June 3\nFinish in 3 weeks\nTakes about 4 weeks\nTotal $1');
     assert.notEqual(timed.paperwork.find((row) => row.id === 'start_date').status, 'not in');
