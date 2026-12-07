@@ -85,6 +85,7 @@ function SuccessContent() {
           <div key={index} style={styles.flag}>
             <strong>{flag.line}</strong> — {flag.issue} ({flag.severity})
             <div>{flag.note}</div>
+            {flag.where && <div>{flag.where}</div>}
           </div>
         ))}
       </div>

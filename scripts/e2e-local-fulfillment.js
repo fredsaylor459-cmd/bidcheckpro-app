@@ -219,7 +219,7 @@ async function main() {
       consent: false,
     });
     assert(preview.status === 200, `review status ${preview.status} ${JSON.stringify(preview.json)}`);
-    assert(JSON.stringify(preview.json).includes('2160 vs 2660'), 'review did not flag 2160 vs 2660');
+    assert(JSON.stringify(preview.json).includes('$2,160 vs $2,660'), 'review did not flag 2160 vs 2660');
 
     const compared = await postJson(`${base}/api/compare`, {
       bidText: MISMATCH,
@@ -277,7 +277,7 @@ async function main() {
     assert(!JSON.stringify(fulfilled.json).includes(MARKER), 'webhook response echoed the bid');
     assert(resendMock.messages.length === 1, `expected 1 inert email, saw ${resendMock.messages.length}`);
     assert(resendMock.messages[0].idempotencyKey === 'fulfillment:evt_e2e_1', 'idempotency key was not forwarded');
-    assert(resendMock.messages[0].body.text.includes('2160 vs 2660'), 'email did not include the arithmetic mismatch');
+    assert(resendMock.messages[0].body.text.includes('$2,160 vs $2,660'), 'email did not include the arithmetic mismatch');
     assert(!resendMock.messages[0].body.text.includes(MARKER), 'email included the raw bid marker');
     assert(String(resendMock.messages[0].authorization).includes('re_e2e_inert'), 'inert Resend key was not presented to the local sink');
 

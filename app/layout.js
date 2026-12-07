@@ -1,6 +1,6 @@
 export const metadata = {
   title: 'BidCheckPro — Automated Bid Review',
-  description: 'Paste a bid. The preview flags items roofing, kitchen, bath, and framing bids often leave off, plus soft numbers and totals that do not add up.',
+  description: 'Paste a bid or upload the plans. The preview flags what is missing from a roof, kitchen, bath, framing, or ground-up new-build bid, and checks the math twice.',
 };
 
 export default function RootLayout({ children }) {
