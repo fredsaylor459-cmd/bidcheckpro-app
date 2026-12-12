@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BidCheckPro — Daily Commercials</title>
+  <style>
+    :root {
+      --bg: #1a1916;
+      --cream: #eceae3;
+      --panel: #f6f4ee;
+      --ink: #161614;
+      --muted: #5c5a54;
+      --line: #c9c5b8;
+      --flag: #b42318;
+      --ok: #1f7a3a;
+      --warn: #8a5a12;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      background:
+        radial-gradient(ellipse at 20% 0%, #2a2720 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 100%, #25221c 0%, transparent 45%),
+        var(--bg);
+      color: var(--cream);
+      display: grid;
+      grid-template-columns: minmax(280px, 360px) 1fr;
+      gap: 28px;
+      padding: 28px;
+    }
+    @media (max-width: 900px) {
+      body { grid-template-columns: 1fr; }
+    }
+    h1 {
+      font-size: 1.35rem;
+      letter-spacing: -0.03em;
+      margin: 0 0 4px;
+    }
+    .lede { color: #a8a49a; font-size: 0.92rem; margin: 0 0 20px; line-height: 1.4; }
+    .days { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+    .day-btn {
+      text-align: left;
+      background: transparent;
+      border: 1px solid #3a3730;
+      color: var(--cream);
+      border-radius: 6px;
+      padding: 10px 12px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .day-btn:hover, .day-btn.active {
+      background: #2c2923;
+      border-color: #7a7468;
+    }
+    .day-btn strong { display: block; font-size: 0.95rem; }
+    .day-btn span { color: #a8a49a; font-size: 0.8rem; }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .controls button {
+      background: var(--cream);
+      color: var(--ink);
+      border: 0;
+      border-radius: 4px;
+      padding: 10px 14px;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .controls button.ghost {
+      background: transparent;
+      color: var(--cream);
+      border: 1px solid #5c574c;
+    }
+    .meta {
+      font-size: 0.85rem;
+      color: #a8a49a;
+      line-height: 1.45;
+      border-top: 1px solid #3a3730;
+      padding-top: 14px;
+    }
+    .meta code {
+      background: #2c2923;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 0.8rem;
+    }
+    .stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 16px;
+    }
+    .phone {
+      width: min(100%, 360px);
+      aspect-ratio: 9 / 16;
+      background: var(--cream);
+      color: var(--ink);
+      border-radius: 28px;
+      border: 10px solid #0d0c0a;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.45);
+      position: relative;
+      overflow: hidden;
+    }
+    .phone-inner {
+      position: absolute;
+      inset: 0;
+      padding: 28px 22px 24px;
+      display: flex;
+      flex-direction: column;
+      background:
+        linear-gradient(160deg, #f8f6f0 0%, #eceae3 55%, #e4e0d6 100%);
+    }
+    .brand {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .progress {
+      height: 3px;
+      background: #d4d0c4;
+      border-radius: 99px;
+      margin: 12px 0 20px;
+      overflow: hidden;
+    }
+    .progress > i {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: var(--ink);
+      transition: width 0.08s linear;
+    }
+    .screen-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: var(--warn);
+      margin-bottom: 10px;
+      min-height: 1em;
+    }
+    .headline {
+      font-size: clamp(1.55rem, 6.2vw, 2.05rem);
+      line-height: 1.12;
+      letter-spacing: -0.035em;
+      font-weight: 750;
+      margin: 0 0 12px;
+      min-height: 2.5em;
+    }
+    .sub {
+      font-size: 1.05rem;
+      color: var(--muted);
+      line-height: 1.35;
+      margin: 0;
+      min-height: 2.8em;
+    }
+    .flag-card {
+      margin-top: auto;
+      background: #f8ece9;
+      border-left: 4px solid var(--flag);
+      padding: 14px 14px;
+      border-radius: 0 8px 8px 0;
+      font-weight: 650;
+      font-size: 1rem;
+      transform: translateY(8px);
+      opacity: 0;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .flag-card.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .endcard {
+      margin-top: auto;
+      background: var(--ink);
+      color: var(--cream);
+      border-radius: 12px;
+      padding: 18px 16px;
+      transform: translateY(12px);
+      opacity: 0;
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+    .endcard.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .endcard .price {
+      font-size: 1.4rem;
+      font-weight: 750;
+      margin-top: 6px;
+    }
+    .endcard .url {
+      margin-top: 10px;
+      font-size: 0.85rem;
+      color: #bdb8ac;
+    }
+    .timer {
+      font-variant-numeric: tabular-nums;
+      color: #a8a49a;
+      font-size: 0.85rem;
+    }
+    .rec-hint {
+      max-width: 360px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: #a8a49a;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>BidCheckPro commercials</h1>
+    <p class="lede">7 daily vertical spots for TikTok, Facebook, and YouTube Shorts. Play a day, then screen-record the phone frame.</p>
+    <div class="days" id="days"></div>
+    <div class="controls">
+      <button type="button" id="play">Play</button>
+      <button type="button" class="ghost" id="replay">Replay</button>
+    </div>
+    <div class="meta" id="meta"></div>
+  </aside>
+
+  <section class="stage">
+    <div class="phone" id="phone" aria-live="polite">
+      <div class="phone-inner">
+        <div class="brand">BidCheckPro</div>
+        <div class="progress"><i id="bar"></i></div>
+        <div class="screen-label" id="label"></div>
+        <h2 class="headline" id="headline"></h2>
+        <p class="sub" id="sub"></p>
+        <div class="flag-card" id="flag"></div>
+        <div class="endcard" id="end">
+          <div id="endTitle"></div>
+          <div class="price" id="endPrice"></div>
+          <div class="url" id="endUrl"></div>
+        </div>
+      </div>
+    </div>
+    <div class="timer" id="timer">0.0s</div>
+    <p class="rec-hint">Record tip: crop to the black phone bezel only. Export 1080×1920, 24–30fps. Captions live in each day folder.</p>
+  </section>
+
+  <script src="./ads.js"></script>
+  <script>
+    const ads = window.BIDCHECK_ADS;
+    let index = 0;
+    let playing = false;
+    let raf = 0;
+    let start = 0;
+
+    const daysEl = document.getElementById('days');
+    const metaEl = document.getElementById('meta');
+    const labelEl = document.getElementById('label');
+    const headlineEl = document.getElementById('headline');
+    const subEl = document.getElementById('sub');
+    const flagEl = document.getElementById('flag');
+    const endEl = document.getElementById('end');
+    const endTitle = document.getElementById('endTitle');
+    const endPrice = document.getElementById('endPrice');
+    const endUrl = document.getElementById('endUrl');
+    const bar = document.getElementById('bar');
+    const timer = document.getElementById('timer');
+
+    ads.forEach((ad, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'day-btn' + (i === 0 ? ' active' : '');
+      btn.innerHTML = `<strong>Day ${ad.day} — ${ad.title}</strong><span>${ad.runtimeSec}s · ${ad.hook}</span>`;
+      btn.addEventListener('click', () => {
+        index = i;
+        document.querySelectorAll('.day-btn').forEach((b, j) => b.classList.toggle('active', j === i));
+        stop();
+        renderIdle();
+      });
+      daysEl.appendChild(btn);
+    });
+
+    function ad() { return ads[index]; }
+
+    function renderIdle() {
+      const a = ad();
+      const first = a.beats[0];
+      labelEl.textContent = first.screen;
+      headlineEl.textContent = first.text;
+      subEl.textContent = first.sub;
+      flagEl.className = 'flag-card';
+      endEl.className = 'endcard';
+      flagEl.textContent = '';
+      endTitle.textContent = a.cta;
+      endPrice.textContent = a.priceCue;
+      endUrl.textContent = a.url;
+      bar.style.width = '0%';
+      timer.textContent = '0.0s / ' + a.runtimeSec + 's';
+      metaEl.innerHTML = `
+        <p><strong>${a.title}</strong><br>${a.angle}</p>
+        <p>Platforms: ${a.platforms.join(' · ')}</p>
+        <p>Open <code>day-0${a.day}/SCRIPT.md</code> for VO, captions, and shot list.</p>
+      `;
+    }
+
+    function applyBeat(beat, a, t) {
+      labelEl.textContent = beat.screen;
+      headlineEl.textContent = beat.text;
+      subEl.textContent = beat.sub;
+      const isFlag = beat.screen === 'FLAG' || beat.screen === 'REVEAL';
+      const isCta = beat.screen === 'CTA';
+      flagEl.className = 'flag-card' + (isFlag && !isCta ? ' show' : '');
+      if (isFlag) flagEl.textContent = beat.sub;
+      endEl.className = 'endcard' + (isCta ? ' show' : '');
+      if (isCta) {
+        endTitle.textContent = beat.text;
+        endPrice.textContent = a.priceCue;
+        endUrl.textContent = a.url;
+      }
+      bar.style.width = Math.min(100, (t / a.runtimeSec) * 100) + '%';
+      timer.textContent = t.toFixed(1) + 's / ' + a.runtimeSec + 's';
+    }
+
+    function frame(now) {
+      if (!playing) return;
+      const a = ad();
+      const t = (now - start) / 1000;
+      if (t >= a.runtimeSec) {
+        const last = a.beats[a.beats.length - 1];
+        applyBeat(last, a, a.runtimeSec);
+        playing = false;
+        return;
+      }
+      let beat = a.beats[0];
+      for (const b of a.beats) {
+        if (t >= b.t) beat = b;
+      }
+      applyBeat(beat, a, t);
+      raf = requestAnimationFrame(frame);
+    }
+
+    function play() {
+      stop();
+      playing = true;
+      start = performance.now();
+      flagEl.className = 'flag-card';
+      endEl.className = 'endcard';
+      raf = requestAnimationFrame(frame);
+    }
+
+    function stop() {
+      playing = false;
+      cancelAnimationFrame(raf);
+    }
+
+    document.getElementById('play').addEventListener('click', play);
+    document.getElementById('replay').addEventListener('click', play);
+    renderIdle();
+  </script>
+</body>
+</html>
